@@ -241,6 +241,20 @@ impl TranspositionTable {
         })
     }
 
+    /// Diagnosi esplorativa esperimento 08 (analisi 4): come `peek_score`
+    /// ma restituisce anche la profondita' della voce, per confrontarla
+    /// con la profondita' del nodo corrente. Nessun uso nel percorso di
+    /// ricerca -- solo strumentazione diagnostica dietro env var.
+    pub fn peek_score_with_depth(&self, key: u64, ply: i32) -> Option<(i32, Bound, u8)> {
+        self.read(key).map(|entry| {
+            let score = Self::score_from_tt(entry.score, ply);
+            let bound = if entry.bound == Bound::Exact as u8 { Bound::Exact }
+                else if entry.bound == Bound::Beta as u8 { Bound::Beta }
+                else { Bound::Alpha };
+            (score, bound, entry.depth)
+        })
+    }
+
     // Helper method to retrieve the move (used for move ordering)
     pub fn get_move(&self, key: u64) -> Mossa {
         match self.read(key) {
@@ -315,6 +329,56 @@ mod pack_tests {
         tt.store(key, 5, 3, -1234, Bound::Exact, Mossa::null());
         assert_eq!(tt.probe(key, 5, 3, -50_000, 50_000), Some(-1234));
         assert_eq!(tt.probe(key.wrapping_add(1), 5, 3, -50_000, 50_000), None);
+    }
+
+    /// Esperimento 08, analisi 4 ("verifica con un test che il punteggio
+    /// usato sia nella prospettiva del lato al tratto e normalizzato come
+    /// la sonda TT"): `peek_score`/`peek_score_with_depth` devono
+    /// restituire ESATTAMENTE lo stesso punteggio di `probe` quando
+    /// quest'ultima produce un cutoff per lo stesso bound/ply -- stessa
+    /// convenzione negamax (prospettiva del lato al tratto in QUESTA
+    /// posizione), stessa normalizzazione di matto (`score_from_tt`,
+    /// stesso ply di lettura). Se `peek_score` avesse un segno invertito
+    /// o un ply non corretto, questo test fallirebbe.
+    #[test]
+    fn peek_score_concorda_con_probe_su_valore_e_prospettiva() {
+        let tt = TranspositionTable::new(1);
+        let key = 0xAAAA_BBBB_CCCC_DDDDu64;
+        // Esatto, memorizzato a ply 2 con un punteggio di matto (D=3 ply
+        // dalla posizione memorizzata): la convenzione negamax vuole lo
+        // stesso segno (positivo = buono per chi muove IN QUESTA
+        // posizione) sia per `probe` sia per `peek_score`.
+        let mate_score_at_store = crate::search::MATE_SCORE - 3;
+        tt.store(key, 10, 2, mate_score_at_store, Bound::Exact, Mossa::null());
+
+        // Letto allo STESSO ply di scrittura: probe e peek devono coincidere.
+        let probed = tt.probe(key, 10, 2, -50_000, 50_000).unwrap();
+        let (peeked, bound, depth) = tt.peek_score_with_depth(key, 2).unwrap();
+        assert_eq!(peeked, probed, "peek_score diverge da probe allo stesso ply");
+        assert_eq!(bound, Bound::Exact);
+        assert_eq!(depth, 10);
+
+        // Letto a un ply DIVERSO (5): la distanza di matto dalla posizione
+        // (3 ply) deve restare la stessa, quindi il punteggio ri-basato
+        // deve valere MATE_SCORE - 3 anche qui -- non MATE_SCORE - 3 preso
+        // a caso: e' la stessa identita' che garantisce `probe`.
+        let probed_ply5 = tt.probe(key, 10, 5, -50_000, 50_000).unwrap();
+        let (peeked_ply5, _, _) = tt.peek_score_with_depth(key, 5).unwrap();
+        assert_eq!(peeked_ply5, probed_ply5, "peek_score diverge da probe a un ply diverso da quello di scrittura");
+        // d (distanza di matto dalla POSIZIONE, invariante) = 3 - ply_store(2) = 1:
+        // letto a ply_probe=5, il punteggio corretto e' MATE_SCORE-(ply_probe+d) = MATE_SCORE-6,
+        // non MATE_SCORE-3 (quello sarebbe ply-INDIPENDENTE sbagliato: confonderebbe
+        // d con la distanza assoluta dalla radice usata solo allo store).
+        assert_eq!(peeked_ply5, crate::search::MATE_SCORE - 6);
+
+        // Un limite inferiore (Beta) negativo: la prospettiva (segno) deve
+        // restare quella del lato al tratto nella posizione memorizzata,
+        // non invertita.
+        let key2 = 0x1111_2222_3333_4444u64;
+        tt.store(key2, 4, 0, -250, Bound::Beta, Mossa::null());
+        let (peeked2, bound2, _) = tt.peek_score_with_depth(key2, 0).unwrap();
+        assert_eq!(peeked2, -250, "il segno del punteggio e' stato invertito rispetto alla prospettiva memorizzata");
+        assert_eq!(bound2, Bound::Beta);
     }
 
     /// A mate score stored at one ply must come back correctly re-based

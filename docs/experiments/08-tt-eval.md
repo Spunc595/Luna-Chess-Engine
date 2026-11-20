@@ -545,14 +545,200 @@ commit (prima delle analisi 1-4).
 
 ### Analisi 1 — le 11 posizioni fallite, a profondità fissa e con budget estesi
 
+Riferimento = `wt_exp07_rif` (sha256 `bf039a44...`, stessa `3d49a5b`
+non modificata). Modificata = build del commit (ii) (sha256
+`91783726...`).
+
+**Depth fissa 12** (punteggio/mossa/nodi, oltre al semplice OK/FALLITO
+già noto dal gate):
+
+| # | rif: matto/mossa/nodi | mod: punteggio/mossa/nodi |
+|---|---|---|
+| 17 | matto 5, a5c5, 132.544 nodi | cp +4460, e5d5, 23.752 nodi |
+| 19 | matto 5, f8f7, 118.443 nodi | cp +3368, f8f7, 32.727 nodi |
+| 21 | matto 3, a7a2, 68.943 nodi | matto 4, a7a3, 62.778 nodi |
+| 24 | matto 3, c2c4, 24.982 nodi | cp +4673, f7e6, 24.946 nodi |
+| 35 | matto 4, a5g5, 118.204 nodi | matto 5, a5d2, 135.870 nodi |
+| 36 | matto 4, g1g7, 54.439 nodi | cp +2976, g1g2, 17.995 nodi |
+| 37 | matto 4, d5c4, 115.932 nodi | cp +3598, d5d4, 37.185 nodi |
+| 40 | matto 3, e2g2, 24.444 nodi | cp +7840, e4d5, 47.347 nodi |
+| 43 | matto 3, f5g5, 63.933 nodi | cp +4715, d1d2, 10.944 nodi |
+| 44 | matto 2, e5e7, 35.725 nodi | cp +7147, e5g5, 17.611 nodi |
+| 60 | matto 3, d1c1, 93.351 nodi | cp +4510, d1d8, 8.984 nodi |
+
+Nessuna delle mosse della build modificata è illegale (già confermato
+dal gate originale); dove non trova il matto, il punteggio resta
+comunque fortemente positivo (bianco molto favorito), non un errore
+di valutazione grossolano — solo un matto non risolto entro la
+profondità data.
+
+**Depth +2 (14)**: **9 delle 11 risolte** (stessa lunghezza di matto
+del riferimento, tranne #17 dove entrambe convergono a matto 5):
+17✓(5=5) 19✗(rif 4, mod cp, NON risolta) 21✓(3=3) 24✗(rif 3, mod cp,
+NON risolta) 35✓(4=4) 36✓(4=4, risolta) 37✓(4=4) 40✓(3=3) 43✓(3=3)
+44✓(2=2) 60✓(3=3). **Solo #19 e #24 restano non risolte anche a
+profondità +2.**
+
+**Budget di nodi = 2× i nodi del riferimento a depth 12**: **9 delle
+11 risolte** (stessa lunghezza o compatibile): 17✓ 19✓(ora trova
+matto 4, risolta) 21✓ 24✗(ancora cp, NON risolta) 35✓ 36✓ 37✓ 40✗(ora
+NON risolta, era risolta a depth+2 — l'ordine delle due estensioni
+non è monotono: un budget di nodi più alto non implica che TUTTE le
+posizioni risolte a profondità+2 lo siano anche qui) 43✓ 44✓ 60✓.
+
+**Sintesi Analisi 1**: la stragrande maggioranza dei fallimenti (9 o
+10 su 11, secondo l'estensione) si risolve con una profondità o un
+budget di nodi solo moderatamente più ampio — compatibile con "la
+ricerca è diversa e ha bisogno di poco di più per questi casi
+specifici", non con "la ricerca ha smesso di poter trovare il matto".
+**Una sola posizione (#24) resta non risolta sotto ENTRAMBE le
+estensioni** — l'unica che merita un'attenzione specifica se si
+decide di proseguire oltre questa diagnosi. #40 è risolta a
+profondità+2 ma non a budget di nodi raddoppiato: le due estensioni
+non sono equivalenti, nessuna delle due è "la" estensione giusta per
+un eventuale emendamento del gate.
+
 ### Analisi 2 — ablazione (RFP / futilità / NMP separatamente)
+
+Tre varianti dal commit (i) (`72bf03b`, rifattorizzazione pura, prima
+del cambiamento reale), ciascuna con **UN SOLO** uso sostituito da
+`eval_potatura` (TT-based), gli altri due lasciati a `static_eval`
+semplice. Stesso gate (60 posizioni, stessa profondità 12, stesso
+script `exp08_check_mates.py`).
+
+| variante | fallimenti | posizioni fallite |
+|---|---|---|
+| solo RFP | **8/60** | 1, 17, 19, 21, 36, 40, 54, 60 |
+| solo futilità | **2/60** | 40, 60 |
+| solo NMP | **6/60** | 19, 24, 33, 35, 37, 44 |
+| **tutte e tre (cambiamento reale, commit ii)** | **11/60** | 17, 19, 21, 24, 35, 36, 37, 40, 43, 44, 60 |
+
+**Nessuna delle tre varianti isolate riproduce da sola l'insieme di
+11 fallimenti del cambiamento completo**: l'unione delle tre
+(RFP∪futilità∪NMP) dà 13 posizioni (1, 17, 19, 21, 24, 33, 35, 36, 37,
+40, 44, 54, 60), che non coincide con le 11 del cambiamento completo
+— **3 posizioni (1, 33, 54) falliscono SOLO in isolamento ma non nel
+cambiamento completo**, e **1 posizione (43) fallisce SOLO nel
+cambiamento completo, in nessuna variante isolata**. Questo è un
+pattern di **interazione non monotona** fra le tre euristiche: non
+c'è un singolo colpevole, e l'effetto combinato non è la semplice
+somma degli effetti isolati (alcuni fallimenti isolati si "curano" a
+vicenda quando le tre sostituzioni agiscono insieme, e viceversa).
+
+**Per la regola di decisione pre-registrata sopra**: nessun errore di
+implementazione trovato (vedi Analisi 4), e **non c'è un singolo uso
+colpevole** → si applica il terzo ramo: **propongo un'emenda del
+gate**, non della regola, e aspetto la decisione di Daniele (vedi
+"Proposta" in fondo a questa sezione di diagnosi). Il fallimento
+originale (11/60 a profondità fissa 12) resta nel registro, non viene
+sovrascritto.
 
 ### Analisi 3 — distribuzione dei nodi (100 posizioni depth 14 e bench)
 
+**Bench** (due posizioni, già riportate al Passo 2): rapporto
+mod/rif = 755.138/590.820 = **1,278** (mediogioco), 1.265.510/980.165
+= **1,291** (finale_pedoni) — +28% circa in entrambe, non identico ma
+dello stesso ordine.
+
+**100 posizioni canoniche** (`pgo_test_fens.txt`, depth 14,
+movetime illimitato — stesso file usato dal gate di identità dei
+nodi del progetto): rapporto mod/rif **media 1,134, mediana 1,025**,
+**min 0,251, max 2,973** — **non uniforme**: la mediana (1,025) è
+vicina a 1 (quasi nessun cambiamento per la maggioranza delle
+posizioni), ma la media (1,134) è tirata su da una minoranza di
+posizioni con rapporto molto più alto, e il minimo (0,251) mostra che
+in almeno una posizione la build modificata visita **meno di un
+quarto** dei nodi del riferimento (potatura molto più aggressiva lì),
+l'opposto dell'aumento visto nel bench.
+
+**5 casi con il rapporto più lontano da 1,0** (tutti >2,0, tutte
+posizioni di centro/finale con torri/donne attive, non endgame
+elementari come nel gate di matti):
+
+| posizione | rif | mod | rapporto | fen |
+|---|---|---|---|---|
+| 67 | 391.179 | 1.162.842 | **2,973** | `3rbr1k/1p4qn/p1p4p/P1Pp1pn1/NP1PpNp1/4P1P1/KR2BP2/4Q2R w - -` |
+| 75 | 199.741 | 545.537 | **2,731** | `4k3/8/8/4PP2/4r2B/7K/8/8 b - -` |
+| 48 | 148.722 | 388.494 | **2,612** | `7r/1p2k3/8/PP3p2/2PrpPp1/2R5/R6P/4K3 w - -` |
+| 60 | 337.382 | 838.461 | **2,485** | `r2q1r2/pp3pkp/5np1/3p4/b2Q4/1P2PP2/P3B1PP/R4RK1 w - -` |
+| 88 | 505.273 | 1.033.684 | **2,046** | `r3r1k1/pp3pp1/4bn1p/2bnN3/5P2/2P1N1P1/PP2R1BP/R1B3K1 w - -` |
+
+**Sintesi Analisi 3**: il +28% visto sulle due posizioni del bench
+NON è rappresentativo della distribuzione reale — è dentro il range
+normale (mediana 1,025, quindi la maggioranza delle 100 posizioni
+cambia pochissimo), ma con una coda pesante di posizioni (più di 5/100
+sopra il rapporto 2,0) dove il cambiamento nei nodi è molto più
+grande. Nessuna delle 5 posizioni peggiori coincide con le posizioni
+del gate di matti forzati (quelle sono finali elementari KQ/KR vs K,
+queste sono mediogiochi/finali con più pezzi) — compatibile con
+l'osservazione dell'Analisi 4 (sostituzioni frequenti e di grande
+ampiezza), ma non prova da sola quale delle due code (nodi molto più
+alti qui, nodi molto più bassi al minimo 0,251) sia collegata ai
+mancati matti dell'Analisi 1.
+
 ### Analisi 4 — sanità della regola (contatori senza cambio di comportamento)
 
-(sezioni da completare sotto, nell'ordine, DOPO questo commit delle
-regole)
+Strumentazione dietro variabile d'ambiente (`LUNA_EXP08_INSTRUMENT=1`,
+NON un'opzione UCI, non pensata per restare nel codice): ad ogni nodo
+dove `can_prune` è vero, registra `static_eval`, `tt_score`, `bound`,
+`entry_depth`, `node_depth` (= `new_depth`), `ply`, e se la regola
+USEREBBE il punteggio TT (`would_use`) — nessuna riga di logica di
+ricerca dipende da questi valori, solo lettura e stampa.
+
+**Dati raccolti**: 74.629 righe (le due posizioni del bench, depth
+18, Threads=1).
+
+| bound | righe | userebbero TT | media diff (tt−static) | mediana | frazione \|diff\|>300cp | violazioni di coerenza (fra gli usati) | entry_depth−node_depth (media / mediana / min / max) |
+|---|---|---|---|---|---|---|---|
+| Exact | 477 | 157 (32,9%) | +54,9 | 0,0 | 7,5% | **0/157** | -1,59 / -1 / -9 / -1 |
+| Beta (limite inf.) | 55.406 | 26.002 (46,9%) | -20,1 | -31,0 | 56,0% | **0/26.002** | -0,54 / -1 / -10 / +11 |
+| Alpha (limite sup.) | 18.746 | 7.037 (37,5%) | +217,1 | +187,0 | 69,4% | **0/7.037** | -0,03 / 0 / -10 / +9 |
+| **totale** | 74.629 | **33.196 (44,5%)** | — | — | — | **0/33.196** | — |
+
+**Nessuna violazione di coerenza col bound** (fra i casi che
+userebbero il punteggio TT, 0/33.196 hanno un punteggio TT dal lato
+"sbagliato" di `static_eval` per il proprio tipo di limite) — **nessun
+errore di implementazione trovato in questo controllo**, coerente col
+test unitario `peek_score_concorda_con_probe_su_valore_e_prospettiva`
+(`tt.rs`), verde, che verifica la stessa prospettiva/normalizzazione
+di `probe` su casi sintetici (incluso un caso di matto riletto a un
+ply diverso da quello di scrittura).
+
+**Osservazione rilevante, non richiesta esplicitamente ma emersa**:
+il **44,5%** dei nodi dove la regola potrebbe applicarsi
+SOSTITUIREBBE effettivamente `static_eval` — una frazione alta — e,
+quando lo fa, la differenza supera **300 centesimi di pedone nel
+56-69% dei casi** (bound Beta/Alpha). La regola pre-registrata accetta
+QUALUNQUE voce più informativa di `static_eval` nella propria
+direzione, indipendentemente da quanto la voce sia profonda rispetto
+al nodo corrente (`entry_depth−node_depth` arriva fino a -10, cioè
+una voce di 10 ply più superficiale del nodo) o da quanto grande sia
+la differenza — **non è un errore di implementazione, è esattamente
+quello che il Passo 1 ha pre-registrato**, ma sostituisce
+`static_eval` più spesso e con differenze più ampie di quanto
+intuitivamente ci si potesse aspettare, il che è compatibile sia con
+l'aumento dei nodi (+28%) sia con i mancati matti dell'Analisi 1/2.
+Segnalato come fatto, nessuna modifica della regola proposta qui.
+
+## Proposta (in attesa della decisione di Daniele — nessuna delle due eseguita)
+
+Per il terzo ramo della regola di decisione (nessun errore, nessun
+singolo colpevole): **propongo di emendare il gate**, non la regola,
+in uno dei due modi seguenti (o un altro, a scelta di Daniele):
+
+- **(A) Gate a budget di nodi raddoppiato** invece che a profondità
+  fissa identica: risolverebbe 9/11 ma non #24 e non #40 nelle
+  condizioni misurate sopra — quindi da solo non sarebbe un criterio
+  di accettazione pulito senza anche guardare quei due casi residui.
+- **(B) Gate a profondità fissa +2** (14 invece di 12): risolverebbe
+  9/11 ma non #19 e non #24 — stesso problema, due casi residui
+  diversi da (A).
+
+**In entrambi i casi, #24 resta non risolta** (`8/5K2/8/6k1/8/8/1RR5/8 w - - 0 1`,
+matto in 3 per il riferimento) — questa posizione specifica
+meriterebbe uno sguardo indipendentemente da quale emenda del gate si
+scelga. Il fallimento originale (depth 12 esatta, 11/60) resta
+registrato sopra, non sovrascritto da questa proposta.
 
 ## Esito
 
@@ -565,7 +751,33 @@ della regola verdi, `cargo test`/`cargo check aarch64` verdi, ma il
 trovato entro la profondità di riferimento, o trovato più lungo —
 nessuna mossa illegale). Per la condizione di stop pre-registrata,
 **ci si ferma qui**: nessun SPRT eseguito, nessuna build aarch64 reale
-sul server, nessuna modifica proposta per `main`. In attesa della
-decisione di Daniele su come procedere (es. restringere la regola,
-analizzare le 11 posizioni singolarmente, o chiudere l'esperimento
-come negativo a questo stadio).
+sul server, nessuna modifica proposta per `main`.
+
+### Esito della diagnosi esplorativa (2026-11-20)
+
+**Nessun errore di implementazione trovato** (Analisi 4: 0 violazioni
+di coerenza col bound su 33.196 sostituzioni osservate; test unitario
+di prospettiva/normalizzazione verde). **Nessun singolo uso
+colpevole** (Analisi 2: le tre varianti isolate — solo RFP 8/60, solo
+futilità 2/60, solo NMP 6/60 — non riproducono insieme né
+singolarmente l'insieme esatto di 11 fallimenti del cambiamento
+completo; interazione non monotona, 3 posizioni falliscono solo in
+isolamento, 1 fallisce solo nel cambiamento completo). **Per la
+regola di decisione pre-registrata, si applica il terzo ramo**: ho
+proposto un'emenda del GATE (vedi "Proposta" sopra, opzioni A/B,
+nessuna delle due esclude un residuo di 1-2 posizioni, in particolare
+#24) e **aspetto la decisione di Daniele** — nessuna delle due emende
+eseguita, il fallimento originale (11/60 a profondità fissa 12) resta
+nel registro.
+
+Osservazione aggiuntiva (Analisi 3/4, non richiesta come criterio ma
+rilevante per orientare la decisione): la regola sostituisce
+`static_eval` nel 44,5% dei nodi applicabili, con differenze >300cp
+nel 56-69% dei casi (bound Beta/Alpha) e senza alcun vincolo sulla
+profondità relativa della voce TT usata — un tasso di sostituzione e
+un'ampiezza più alti di quanto il Passo 1 avesse anticipato
+esplicitamente, e il rapporto dei nodi sulle 100 posizioni canoniche
+ha una coda pesante (fino a ×2,97) non visibile nelle due sole
+posizioni del bench. Nessuna modifica della regola stessa proposta
+qui: resta una possibilità aperta se Daniele preferisce quella strada
+invece di un'emenda del gate.

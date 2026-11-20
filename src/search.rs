@@ -390,6 +390,17 @@ fn is_mate_score(score: i32) -> bool {
 /// `static_eval` unchanged. Mate scores from the TT are excluded: a mate
 /// bound here would either dominate the margin comparisons outright or
 /// need its own ply-shift handling that the three callers don't expect.
+/// Diagnosi esplorativa esperimento 08 (analisi 4): letta una sola volta
+/// da `LUNA_EXP08_INSTRUMENT=1` (non un'opzione UCI -- strumentazione
+/// locale, non pensata per restare nel codice). Default disattivata:
+/// quando `false`, il ramo che la usa in `negamax` non stampa nulla e
+/// non legge altro dalla TT di quanto gia' letto per `eval_potatura`.
+fn exp08_instrument() -> bool {
+    use std::sync::OnceLock;
+    static FLAG: OnceLock<bool> = OnceLock::new();
+    *FLAG.get_or_init(|| std::env::var("LUNA_EXP08_INSTRUMENT").map(|v| v == "1").unwrap_or(false))
+}
+
 #[inline(always)]
 fn compute_eval_potatura(static_eval: i32, tt_peek: Option<(i32, crate::tt::Bound)>) -> i32 {
     use crate::tt::Bound;
@@ -735,11 +746,32 @@ fn negamax(
     // non viene nemmeno raggiunta; questa invece non ha alcun gate sulla
     // profondita' della voce, proprio per i casi (voce presente ma non
     // sufficientemente profonda) in cui si arriva fin qui.
+    let tt_peek = if can_prune { tt.peek_score(board.hash, ply as i32) } else { None };
     let eval_potatura = if can_prune {
-        compute_eval_potatura(static_eval, tt.peek_score(board.hash, ply as i32))
+        compute_eval_potatura(static_eval, tt_peek)
     } else {
         static_eval
     };
+
+    // --- DIAGNOSI ESPLORATIVA, esperimento 08, analisi 4 (sanita' della
+    // regola) --- Dietro env var, default disattivata: nessuna riga di
+    // logica di ricerca dipende da `exp08_instrument()`, solo lettura e
+    // stampa di valori gia' calcolati sopra. Non collegata a nessuna
+    // opzione UCI (diagnosi locale, non pensata per restare nel codice).
+    if can_prune && exp08_instrument() {
+        if let Some((tt_score, bound, entry_depth)) = tt.peek_score_with_depth(board.hash, ply as i32) {
+            let bound_s = match bound { Bound::Exact => "exact", Bound::Beta => "beta", Bound::Alpha => "alpha" };
+            let would_use = compute_eval_potatura(static_eval, Some((tt_score, bound))) != static_eval;
+            let line = format!(
+                "exp08sanity static_eval={} tt_score={} bound={} entry_depth={} node_depth={} ply={} would_use={}",
+                static_eval, tt_score, bound_s, entry_depth, new_depth, ply, would_use as u8
+            );
+            use std::io::Write as _;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("exp08_sanity_log.txt") {
+                let _ = writeln!(f, "{}", line);
+            }
+        }
+    }
 
     // --- REVERSE FUTILITY PRUNING (Static Null Move Pruning) ---
     // If even after granting a safety margin proportional to depth the
