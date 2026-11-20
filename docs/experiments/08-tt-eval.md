@@ -811,16 +811,50 @@ perturbazione, non solo a `eval_potatura`.
 
 ### Analisi 2 — insieme non selezionato dalla profondità del test (≥200 posizioni, confronto appaiato, McNemar)
 
-(risultati in arrivo — generazione da auto-gioco in corso in
-background al momento di questo commit, aggiunti in un commit
-successivo con lo stesso seme/metodo dichiarati qui: auto-gioco
-riferimento-contro-riferimento a profondità fissa 6 — profondità
-bassa scelta apposta per produrre più partite che finiscono in
-scacco matto reale, non per nessun'altra ragione — aperture dal
-libro `UHO_4060_v4.epd`, posizioni candidate = le ultime 10 semimosse
-di ogni partita finita in scacco matto reale, filtrate per
-`score mate N` con 1≤N≤5 dal riferimento a profondità 20, seme
-20261201 per la selezione/ordine delle candidate)
+**Generazione** (seme 20261201): auto-gioco riferimento-contro-
+riferimento a profondità fissa 6 (bassa apposta, per produrre più
+partite che finiscono in scacco matto reale — non per nessun'altra
+ragione), 5 lotti da 40 partite, aperture dal libro `UHO_4060_v4.epd`
+in sequenza; dalle partite finite in scacco matto REALE (non
+adjudication), le ultime 10 semimosse come posizioni candidate;
+filtrate per `score mate N` del riferimento a **profondità 20**, con
+1≤N≤5. **220 posizioni raccolte** (su 234+162+... candidate
+esaminate nei 5 lotti) — nessuna selezionata in base al
+comportamento a profondità 12, a differenza del gate originale.
+
+**Successo** = `score mate N` trovato a **depth 12** con N ≤ al
+matto di riferimento a depth 20 (stesso criterio del gate
+originale). Confronto appaiato (McNemar esatto, due code) fra
+riferimento e ciascun candidato sullo STESSO insieme di 220
+posizioni:
+
+| candidato | trovato | b (rif ok, cand. no) | c (rif no, cand. ok) | McNemar p (due code) |
+|---|---|---|---|---|
+| **riferimento** (base) | 197/220 = 89,5% | — | — | — |
+| **modifica reale** (eval_potatura) | 198/220 = 90,0% | **6** | **7** | **1,0000** |
+| perturbazione innocua 110→105 | 203/220 = 92,3% | 0 | 6 | **0,0312** |
+| perturbazione innocua 110→115 | 199/220 = 90,5% | 2 | 4 | 0,6875 |
+
+**La modifica reale (b=6, c=7, p=1,0000) non è distinguibile dal
+riferimento su questo insieme** — anzi è il confronto con la
+deviazione MINORE delle tre, p=1,0 è il valore più alto possibile
+(nessuna evidenza di differenza). **Una delle due perturbazioni
+innocue (110→105) mostra invece una deviazione statisticamente
+significativa dal riferimento (p=0,03)** — nella direzione OPPOSTA
+(trova PIÙ matti del riferimento, non meno: c=6, b=0). Questo
+confronto appaiato, su un insieme non selezionato dalla profondità
+del test, **non rivela nessun segnale che la modifica reale si
+comporti peggio di un cambiamento innocuo** — se mai, le
+perturbazioni innocue mostrano QUI una variabilità (in entrambe le
+direzioni) comparabile o maggiore di quella della modifica.
+
+**Per la regola di decisione pre-registrata**: si applica il ramo
+**(a)** — le perturbazioni innocue mostrano una deviazione dal
+riferimento SIMILE O MAGGIORE di quella della modifica (qui
+addirittura significativa, in direzione opposta, per una delle due),
+e il confronto appaiato della modifica NON è diverso dal tasso base
+→ **il gate originale (depth 12 esatta su 60 posizioni selezionate
+per convergenza esatta) non rivela un difetto della modifica**.
 
 ### Analisi 3 — traccia individuale della posizione #24
 
@@ -951,3 +985,62 @@ ha una coda pesante (fino a ×2,97) non visibile nelle due sole
 posizioni del bench. Nessuna modifica della regola stessa proposta
 qui: resta una possibilità aperta se Daniele preferisce quella strada
 invece di un'emenda del gate.
+
+## Esito del secondo giro di diagnosi (2026-11-20)
+
+**Difetto riconosciuto nel gate (non nella modifica)**: le 60
+posizioni originali sono selezionate per convergenza esatta del
+riferimento a depth 12, quindi sensibili per costruzione a
+QUALUNQUE perturbazione — confermato empiricamente (Analisi 1: due
+perturbazioni innocue falliscono 5/60 e 6/60, contro gli 11/60 della
+modifica reale: stesso ordine di grandezza).
+
+**Su un insieme di 220 posizioni NON selezionato dalla profondità
+del test** (Analisi 2, da auto-gioco, profondità di riferimento 20):
+la modifica reale non è distinguibile dal riferimento (McNemar
+p=1,0000) — anzi mostra la deviazione più piccola delle tre varianti
+confrontate, inclusa una perturbazione innocua che risulta
+significativamente DIVERSA dal riferimento (p=0,03, in direzione
+migliorativa).
+
+**Posizione #24** (Analisi 3): nessun valore di patta/ripetizione o
+incoerente col bound trovato fra le 2.999 sostituzioni osservate —
+il comportamento anomalo di questa singola posizione (unica delle 11
+a non convergere nemmeno a depth 14) resta spiegato solo da
+un'ipotesi non verificata oltre l'osservazione (vantaggio materiale
+uniforme che satura la valutazione in tutto l'albero), non da un
+difetto identificato.
+
+**Applicazione della regola di decisione pre-registrata**:
+- **(a) si applica**: le perturbazioni innocue mostrano una
+  deviazione dal riferimento simile o maggiore di quella della
+  modifica, e il confronto appaiato della modifica non è
+  statisticamente diverso dal tasso base → **il gate originale (60
+  posizioni, depth 12 esatta) non rivela un difetto della modifica**.
+- **(b) non si applica**: la modifica non fallisce più delle
+  perturbazioni innocue — su entrambi gli insiemi testati
+  (60 posizioni: 11 vs 5-6; 220 posizioni: statisticamente
+  indistinguibile dal riferimento) non c'è evidenza di un problema
+  reale introdotto da `eval_potatura`.
+- **(c) non si applica**: nessun valore anomalo trovato nella
+  posizione #24.
+
+**Proposta di emenda del gate, con questo dato** (nessuna eseguita,
+in attesa della decisione di Daniele): sostituire il gate "60
+posizioni selezionate per convergenza esatta a depth 12,
+pass/fail" con un confronto appaiato (McNemar o equivalente) su un
+insieme di posizioni NON selezionato dalla profondità del test
+specifica (es. le stesse 220 posizioni, o un insieme analogo generato
+allo stesso modo per ogni futura modifica), con una soglia di
+significatività pre-registrata (es. p<0,05 a due code) confrontata
+anche con una perturbazione innocua di controllo sullo stesso
+insieme — esattamente lo schema appena eseguito qui, ripetibile.
+**Il fallimento originale (11/60 a depth 12 esatta) resta nel
+registro**, non sovrascritto: era un dato reale, solo non
+interpretabile come evidenza di un difetto della modifica senza il
+tasso base ora misurato.
+
+**Nessun SPRT eseguito, nessuna build aarch64 reale sul server,
+nessuna modifica proposta per `main`.** In attesa della decisione di
+Daniele sull'emenda del gate proposta sopra, o su qualunque altro
+passo successivo per l'esperimento 08.

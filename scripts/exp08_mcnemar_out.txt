@@ -1,0 +1,17 @@
+insieme: 220 posizioni
+RIFERIMENTO a depth 12: 197/220 = 89.5% trovato (soglia: stessa lunghezza o migliore della depth-20)
+
+--- ./wt_exp08/target/release/luna.exe ---
+  trovato: 198/220 = 90.0%  (rif: 89.5%)
+  b (rif ok, candidato no) = 6   c (rif no, candidato ok) = 7
+  McNemar esatto, p (due code) = 1.0000
+
+--- ./wt_exp08_pert105/target/release/luna.exe ---
+  trovato: 203/220 = 92.3%  (rif: 89.5%)
+  b (rif ok, candidato no) = 0   c (rif no, candidato ok) = 6
+  McNemar esatto, p (due code) = 0.0312
+
+--- ./wt_exp08_pert115/target/release/luna.exe ---
+  trovato: 199/220 = 90.5%  (rif: 89.5%)
+  b (rif ok, candidato no) = 2   c (rif no, candidato ok) = 4
+  McNemar esatto, p (due code) = 0.6875
