@@ -508,6 +508,52 @@ riguardava comunque solo la verifica di compilazione separata dal
 bot, non eseguita oltre `cargo check` vista la condizione di stop
 sopra).
 
+## Diagnosi esplorativa del fallimento del gate di matti forzati (2026-11-20)
+
+**Etichetta: diagnosi esplorativa — nessun SPRT, niente su Oracle, bot
+non toccato.** Regole di decisione, pre-registrate QUI, PRIMA di
+guardare qualunque risultato delle analisi 1-4 sotto (il fallimento
+originale, 11/60, era già noto prima di scrivere queste regole — le
+regole riguardano SOLO come interpretare le analisi 1-4, non
+quell'osservazione già fatta):
+
+- **Se l'analisi 4 (sanità della regola) trova un errore di
+  implementazione** (prospettiva del punteggio invertita, verso del
+  limite sbagliato, normalizzazione per ply mancante o doppia): si
+  **corregge in un commit nuovo**, si **ripete il gate dei matti con
+  il criterio ORIGINALE** (stessa build di riferimento, stessa
+  profondità 12) su un **secondo insieme di 60 posizioni nuove** (seme
+  dichiarato, diverso da 20261201), e si registra la correzione come
+  **deviazione** dal Passo 2 originale.
+- **Se non c'è errore di implementazione E l'ablazione (analisi 2)
+  mostra che UN SOLO uso (RFP, futilità o NMP) spiega i fallimenti**
+  (la variante con solo quell'uso sostituito riproduce i fallimenti,
+  le altre due no): si **propone a Daniele** l'emenda della variabile
+  (togliere quell'uso da `eval_potatura`, lasciando gli altri due) —
+  questa emenda si farebbe PRIMA di qualunque dato di forza, e **non
+  è una decisione che prendo da solo**.
+- **Se non c'è errore E non c'è un singolo colpevole** (più di un uso
+  contribuisce, o nessuna delle tre varianti isolate riproduce il
+  fallimento quanto il cambiamento completo): si **propone un'emenda
+  del gate** stesso (es. matto trovato entro un budget di nodi doppio
+  del riferimento, non necessariamente alla stessa profondità
+  nominale) e si **aspetta la decisione di Daniele** — il fallimento
+  **originale resta nel registro**, non viene sovrascritto.
+
+Hash del commit di queste regole: da registrare al momento del
+commit (prima delle analisi 1-4).
+
+### Analisi 1 — le 11 posizioni fallite, a profondità fissa e con budget estesi
+
+### Analisi 2 — ablazione (RFP / futilità / NMP separatamente)
+
+### Analisi 3 — distribuzione dei nodi (100 posizioni depth 14 e bench)
+
+### Analisi 4 — sanità della regola (contatori senza cambio di comportamento)
+
+(sezioni da completare sotto, nell'ordine, DOPO questo commit delle
+regole)
+
 ## Esito
 
 **Preparazione completata, gate di correttezza FALLITO prima di
