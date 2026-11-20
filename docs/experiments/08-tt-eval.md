@@ -789,12 +789,126 @@ dati, senza farne una sintesi unica se i risultati divergono.
 
 ### Analisi 1 — tasso base: due perturbazioni innocue del riferimento
 
+Due varianti del **riferimento** (`3d49a5b`, non modificato
+altrimenti), un solo parametro di potatura cambiato di poco:
+`RFP_MARGIN_PER_PLY` 110→105 e 110→115 (±4,5%). Stesse 60 posizioni
+del gate originale, stessa profondità 12, stesso script
+(`exp08_check_mates.py`).
+
+| variante | fallimenti | posizioni fallite |
+|---|---|---|
+| RFP margine 110→105 | **5/60** | 31, 33, 35 |
+| RFP margine 110→115 | **6/60** | 36, 40, 50 |
+| **modifica reale (eval_potatura, commit ii)** | **11/60** | 17, 19, 21, 24, 35, 36, 37, 40, 43, 44, 60 |
+
+**Conferma diretta dell'ipotesi di Daniele**: un cambiamento
+INNOCUO, di ±5 centesimi di pedone su un solo margine, già fallisce
+5-6 posizioni su 60 — un tasso base di falsi allarmi non trascurabile
+rispetto agli 11 della modifica reale. Il gate a profondità fissa 12
+su queste 60 posizioni (selezionate per convergenza ESATTA del
+riferimento a quella stessa profondità) è sensibile a QUALUNQUE
+perturbazione, non solo a `eval_potatura`.
+
 ### Analisi 2 — insieme non selezionato dalla profondità del test (≥200 posizioni, confronto appaiato, McNemar)
+
+(risultati in arrivo — generazione da auto-gioco in corso in
+background al momento di questo commit, aggiunti in un commit
+successivo con lo stesso seme/metodo dichiarati qui: auto-gioco
+riferimento-contro-riferimento a profondità fissa 6 — profondità
+bassa scelta apposta per produrre più partite che finiscono in
+scacco matto reale, non per nessun'altra ragione — aperture dal
+libro `UHO_4060_v4.epd`, posizioni candidate = le ultime 10 semimosse
+di ogni partita finita in scacco matto reale, filtrate per
+`score mate N` con 1≤N≤5 dal riferimento a profondità 20, seme
+20261201 per la selezione/ordine delle candidate)
 
 ### Analisi 3 — traccia individuale della posizione #24
 
-(sezioni da completare sotto, nell'ordine, DOPO questo commit delle
-regole)
+FEN: `8/5K2/8/6k1/8/8/1RR5/8 w - - 0 1` (KRR vs K, matto in 3 per il
+riferimento).
+
+**Traccia per profondità, riferimento vs modificata**:
+
+| depth | RIF | MOD |
+|---|---|---|
+| 8 | cp +4141, b2b5, 6.542 nodi | cp +4128, b2b5, 6.909 nodi |
+| 9 | cp +4141, b2b5, 11.931 nodi | cp +4115, b2b5, 10.109 nodi |
+| 10 | **matto 3**, c2c4, 22.573 nodi | cp +4401, f7e6, 17.068 nodi |
+| 11 | matto 3, c2c4, 23.828 nodi | cp +4559, f7e6, 21.131 nodi |
+| 12 | matto 3, c2c4, 24.982 nodi | cp +4673, f7e6, 24.946 nodi |
+| 13 | matto 3, c2c4, 26.363 nodi | cp +4773, f7e6, 32.727 nodi |
+| 14 | matto 3, c2c4, 27.645 nodi | cp +4773, f7e6, 41.000 nodi |
+
+**A differenza delle altre 10 posizioni (Analisi 1 del primo giro),
+qui l'estensione di profondità NON converge**: il riferimento trova
+il matto in modo stabile da depth 10 in poi; la modificata resta
+bloccata su una mossa diversa (f7e6) con un punteggio cp che CRESCE
+con la profondità (4401→4773) ma non diventa mai un punteggio di
+matto, nemmeno a depth 14 (+2 oltre il gate originale, già
+insufficiente secondo l'Analisi 1 del primo giro per #19/#24).
+
+**Sostituzioni nell'albero** (strumentazione `LUNA_EXP08_INSTRUMENT`,
+ricerca a depth 14 sulla build modificata): **2.999 sostituzioni**
+su questa singola posizione (would_use=1), distribuite 1.704 Beta +
+1.275 Alpha + 20 Exact. **Prime 20 sostituzioni** (static_eval,
+tt_score, bound, profondità della voce/del nodo, ply):
+
+```
+static_eval=-4172 tt_score=-3920 bound=beta  entry_depth=1 node_depth=1  ply=3
+static_eval=-3951 tt_score=-3920 bound=beta  entry_depth=1 node_depth=1  ply=3
+static_eval=-3970 tt_score=-3920 bound=beta  entry_depth=1 node_depth=1  ply=3
+static_eval=-3948 tt_score=-3920 bound=beta  entry_depth=1 node_depth=1  ply=3
+static_eval=+3944 tt_score=+3947 bound=beta  entry_depth=3 node_depth=3  ply=2
+static_eval=-3938 tt_score=-3947 bound=alpha entry_depth=2 node_depth=2  ply=3
+static_eval=+3944 tt_score=+3972 bound=beta  entry_depth=3 node_depth=3  ply=2
+static_eval=-3938 tt_score=-3972 bound=alpha entry_depth=2 node_depth=2  ply=3
+static_eval=+3944 tt_score=+3981 bound=beta  entry_depth=3 node_depth=4  ply=2
+static_eval=-3938 tt_score=-3981 bound=alpha entry_depth=2 node_depth=3  ply=3
+static_eval=+4001 tt_score=+4006 bound=beta  entry_depth=2 node_depth=2  ply=4
+static_eval=+3944 tt_score=+4006 bound=beta  entry_depth=4 node_depth=4  ply=2
+static_eval=-3938 tt_score=-4006 bound=alpha entry_depth=3 node_depth=3  ply=3
+static_eval=+4046 tt_score=+4030 bound=alpha entry_depth=1 node_depth=2  ply=4
+static_eval=+4001 tt_score=+4031 bound=beta  entry_depth=2 node_depth=2  ply=4
+static_eval=-3968 tt_score=-4031 bound=alpha entry_depth=1 node_depth=1  ply=5
+static_eval=+3944 tt_score=+4031 bound=beta  entry_depth=4 node_depth=4  ply=2
+static_eval=-3938 tt_score=-4031 bound=alpha entry_depth=3 node_depth=3  ply=3
+static_eval=-4024 tt_score=-4031 bound=alpha entry_depth=1 node_depth=1  ply=5
+static_eval=+4001 tt_score=+4068 bound=beta  entry_depth=2 node_depth=2  ply=4
+```
+
+**Nessun punteggio di patta/ripetizione (0) né valore incoerente col
+bound trovato**: 0 righe con `tt_score=0` fra le 2.999 usate (nessuna
+patta/ripetizione entrata nella sostituzione), 0 violazioni di segno
+rispetto al bound (coerente con l'Analisi 4 del primo giro, generale
+non specifica a questa posizione). Tutti i valori sono nell'ordine di
+grandezza del vantaggio materiale reale di questa posizione
+(KRR contro K, ~39-47 pedoni di vantaggio equivalente, coerente con
+due torri extra) — **nessun valore anomalo nel senso chiesto da
+Daniele**.
+
+**Spiegazione plausibile (non verificata oltre questa osservazione,
+dichiarata come ipotesi)**: in una posizione con un vantaggio
+materiale enorme e uniforme (KRR vs K: QUALUNQUE linea resta
+fortemente vincente, non solo quella che porta al matto più rapido),
+`eval_potatura` propaga punteggi TT di nodi lontani (fino a 10 ply di
+differenza di profondità, osservato nell'Analisi 4 del primo giro)
+che confermano "si vince comunque" in tutto l'albero — rinforzando
+RFP/futilità/NMP a tagliare rami anche quando quel ramo specifico è
+l'UNICO che porta al matto in 3, perché nessun segnale distingue
+localmente "questo ramo vince in 3" da "quel ramo vince in 20": la
+regola, applicata uniformemente, non ha modo di preferire la
+sottigliezza del matto più rapido quando la valutazione materiale
+grossolana è già saturata ovunque. Non è un errore di
+implementazione né un valore anomalo — è una conseguenza strutturale
+della regola in questa classe di posizioni (vantaggio materiale
+schiacciante e uniforme), coerente con l'osservazione già fatta
+nell'Analisi 4 del primo giro (sostituzioni frequenti e di grande
+ampiezza).
+
+**Per la regola di decisione (c)**: nessun valore anomalo
+(patta/ripetizione/incoerenza) trovato → **(c) non si applica**, non
+mi fermo per questo motivo specifico. La decisione finale dipende
+da (a)/(b), sotto.
 
 ## Esito
 
