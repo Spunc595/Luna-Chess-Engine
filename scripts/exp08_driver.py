@@ -4,18 +4,27 @@ Vedi docs/experiments/08-tt-eval.md.
 
 Uso: python3 exp08_driver.py <config.json>
 
-**Copia di `exp06_driver.py` (commit `fd0af90`), riusata come richiesto
-("cambiando solo binari e parametri") CON UNA SOLA AGGIUNTA dichiarata
-qui esplicitamente**: un tetto di TEMPO (`cfg["time_cap_hours"]`,
-Esperimento 08 richiede 168h, assente nel driver di 06) in aggiunta
-al tetto di partite gia' esistente. L'aggiunta e' minima e usa
-esattamente lo stesso percorso di uscita graceful del tetto di
-partite (`state["decision"] = "TimeCapReached"`, poi riavvio normale
-del bot) -- SENZA questa aggiunta, un tetto di tempo imposto
-dall'esterno (es. un timer systemd che uccide il processo) rischierebbe
-di lasciare il bot fermo senza riavviarlo, perche' il riavvio avviene
-solo nel normale percorso di uscita di questo script, non se viene
-ucciso a forza. Tutto il resto del file e' IDENTICO a `exp06_driver.py`.
+**Copia di `exp06_driver.py`, con una CORREZIONE autodichiarata rispetto
+alla preparazione precedente di questo stesso esperimento**: la prima
+versione era basata SOLO sul primo commit del driver di 06
+(`fd0af90`, "scritta e provata a secco, nessun SPRT vero"). Un
+riesame della storia git, fatto DOPO che Daniele ha chiesto conferma
+sul tetto di tempo, ha trovato un commit successivo,
+`3f88fca` ("punti A-E prima del via"), che la preparazione precedente
+non aveva considerato: aggiunge **(B)** `systemctl disable`/`enable`
+di `luna-bot` in `stop_bot()`/`restart_bot()` (senza, un riavvio di
+Oracle a meta' misura farebbe ripartire il bot da solo, perche'
+l'unit resta "enabled" dopo un semplice `stop`) e **(C)** un tetto di
+tempo (`max_duration_hours=240` in 06), con la stessa identica logica
+di arresto/riavvio graceful del tetto di partite. **Questo file
+adotta (B) integralmente** (correzione di sicurezza, non opzionale)
+e mantiene **(C)** nella propria forma gia' scritta per 08
+(`cfg["time_cap_hours"]`, valore 168 per questo esperimento, con un
+campo cache `state["time_cap_start"]` invece di ricalcolare da
+`bot_stopped_at` ogni volta -- stessa logica, implementazione
+leggermente diversa, entrambe gia' verificate a secco). Il resto del
+file resta quello di `fd0af90` (`exp06_llr.py`/`exp06_parse_block.py`
+riusati senza modifiche).
 
 Lanciato da systemd (exp08-sprt.service), NON da una shell interattiva, cosi'
 sopravvive a una disconnessione SSH. Restart=on-failure nell'unit: se questo
@@ -155,21 +164,30 @@ def wait_no_game_in_progress(cfg, max_wait_s):
 
 
 def stop_bot(cfg):
+    # systemctl DISABLE, non solo stop (correzione presa da
+    # docs/experiments/06-tempo-limite-morbido.md, punto B, commit
+    # 3f88fca -- mancava nella copia iniziale di questo driver, basata
+    # solo sul primo commit di 06 (fd0af90): luna-bot.service e' "enabled"
+    # di default, quindi un riavvio di Oracle durante la misura lo
+    # farebbe ripartire da solo a meta' esperimento se restasse
+    # "enabled". Disabilitato qui, riabilitato in restart_bot().
     if is_bot_active(cfg):
         log(f"fermo {cfg['bot_service']}...")
         sh(f"{cfg['sudo_prefix']} systemctl stop {cfg['bot_service']}")
+    sh(f"{cfg['sudo_prefix']} systemctl disable {cfg['bot_service']}")
     if is_bot_active(cfg):
         raise RuntimeError(f"{cfg['bot_service']} ancora active dopo systemctl stop")
-    log(f"{cfg['bot_service']} fermato (is-active != active confermato)")
+    log(f"{cfg['bot_service']} fermato e disabilitato (sopravvive a un riavvio di Oracle)")
 
 
 def restart_bot(cfg):
-    log(f"riavvio {cfg['bot_service']}...")
+    log(f"riabilito e riavvio {cfg['bot_service']}...")
+    sh(f"{cfg['sudo_prefix']} systemctl enable {cfg['bot_service']}")
     sh(f"{cfg['sudo_prefix']} systemctl start {cfg['bot_service']}")
     time.sleep(3)
     if not is_bot_active(cfg):
         raise RuntimeError(f"{cfg['bot_service']} non e' active dopo systemctl start")
-    log(f"{cfg['bot_service']} is-active=active confermato")
+    log(f"{cfg['bot_service']} is-active=active, is-enabled confermati")
     play = lichess_playing(cfg["lichess_username"])
     log(f"stato Lichess dopo il riavvio: {play!r} (None = API non raggiungibile, non un fallimento)")
 

@@ -1189,3 +1189,53 @@ esiste** (il driver non è mai stato lanciato nella directory reale).
 attesa del via ESPLICITO di Daniele per fermare il bot e avviare**.
 Nessun `--force`, nessuna PR, nessun tag, nessuna release, `main` non
 toccato.
+
+## Correzione autodichiarata, PRIMA di fermare il bot (2026-11-20)
+
+Daniele ha chiesto una riga di chiarimento sul tetto di tempo di 06
+("era mostrato ma non applicato, o parli di altro?"). Nel verificare
+la risposta ho trovato **due errori miei nella preparazione
+precedente**, entrambi causati dall'aver riusato solo il PRIMO commit
+del driver di 06 (`fd0af90`, come esplicitamente indicato da Daniele)
+senza controllare se esistessero commit successivi dello stesso
+file:
+
+1. **Il tetto di tempo di 06 (240h) ERA applicato, non solo
+   mostrato**: un commit successivo, `3f88fca` ("punti A-E prima del
+   via"), aggiunge un controllo reale del tetto di tempo nel ciclo
+   principale (identico schema di arresto/riavvio del tetto di
+   partite) — la mia descrizione precedente ("tetto di tempo assente
+   nel driver di 06") era sbagliata: era assente SOLO nel primo
+   commit (`fd0af90`), non nella versione realmente eseguita per
+   l'esperimento 06.
+2. **`exp06_status.py` non ha il bug che avevo segnalato**: il campo
+   `max_duration_hours` ERA letto dal driver reale (in `3f88fca`),
+   non "scollegato dalla logica di arresto" come avevo scritto — la
+   mia analisi era basata sul file sbagliato (il primo commit, non
+   quello realmente eseguito).
+3. **Più grave, trovato nello stesso controllo**: lo stesso commit
+   `3f88fca` aggiunge `systemctl disable`/`enable` di `luna-bot` in
+   `stop_bot()`/`restart_bot()` — **senza questo, un riavvio di
+   Oracle a metà misura farebbe ripartire `luna-bot` da solo**,
+   perché l'unit resta "enabled" dopo un semplice `stop`. **Questa
+   protezione mancava nel mio `exp08_driver.py`** (basato solo su
+   `fd0af90`), prima di questa correzione.
+
+**Corretto PRIMA di qualunque azione sul bot reale**: `stop_bot()` e
+`restart_bot()` in `exp08_driver.py` ora fanno anche
+`disable`/`enable`, copiati esattamente dal punto B di `3f88fca`.
+Riverificato a secco con un secondo bot finto (`fake-bot-exp08b`,
+installato/abilitato/avviato, poi rimosso): `disable` rimuove
+correttamente il symlink di abilitazione
+(`/etc/systemd/system/multi-user.target.wants/...`), `enable` lo
+ripristina — stesso comportamento documentato per 06. `luna-bot`
+reale confermato invariato (`active`, `enabled`, hash `afedf120...`)
+durante tutta questa verifica aggiuntiva. File aggiornato sia nel
+branch che su `~/exp08_sprt/scripts/exp08_driver.py` (non ancora
+installato come servizio).
+
+Il tetto di tempo (`time_cap_hours`) resta nella forma già scritta
+per 08 (campo cache `state["time_cap_start"]`, stessa logica di
+arresto/riavvio di `3f88fca`, implementazione leggermente diversa,
+già verificata a secco nel turno precedente) — nessuna modifica
+necessaria lì, solo il punto B andava portato da `3f88fca`.
