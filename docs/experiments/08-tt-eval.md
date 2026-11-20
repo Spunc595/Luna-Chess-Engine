@@ -740,6 +740,62 @@ meriterebbe uno sguardo indipendentemente da quale emenda del gate si
 scelga. Il fallimento originale (depth 12 esatta, 11/60) resta
 registrato sopra, non sovrascritto da questa proposta.
 
+## Difetto del gate, segnalato da Daniele (2026-11-20)
+
+**Difetto del gate (non della modifica), riconosciuto da Daniele**:
+le 60 posizioni del gate di matti forzati sono selezionate perché il
+**riferimento** le trova ESATTAMENTE a depth 12 — qualunque
+perturbazione (anche innocua, non collegata a `eval_potatura`) fa
+fallire ALCUNE di queste posizioni per sola regressione verso la
+media (la profondità di convergenza del riferimento è, per queste 60
+posizioni, un confine stretto per costruzione). **11/60 non è
+interpretabile senza un tasso base di falsi allarmi.** Le emende (A)
+e (B) proposte nel turno precedente (budget di nodi ×2, profondità
++2) non risolvono questo difetto strutturale. **Il fallimento
+originale (11/60 a depth 12 esatta) resta nel registro**, non
+sovrascritto — il difetto è nel disegno del gate, non nel dato
+osservato.
+
+## Secondo giro di diagnosi esplorativa: tasso base di falsi allarmi (2026-11-20)
+
+**Etichetta: esplorativo — nessun SPRT, nessuna build aarch64, bot/
+Oracle/main non toccati.** Regole di decisione, pre-registrate QUI,
+PRIMA di guardare i risultati delle analisi 1-3 sotto:
+
+- **(a)** Se le perturbazioni innocue (RFP margine 110→105 e
+  110→115) falliscono un numero di posizioni SIMILE O MAGGIORE di
+  quello della modifica reale, E il confronto appaiato (McNemar) fra
+  riferimento e modifica sull'insieme non selezionato dalla
+  profondità del test (≥200 posizioni) **non è statisticamente
+  diverso** dal tasso base delle perturbazioni innocue sullo stesso
+  insieme: **il gate non rivela un difetto della modifica** →
+  propongo un'emenda del gate CON QUESTO DATO (non con le emende A/B
+  già scartate), nessuna decisione presa da solo.
+- **(b)** Se la modifica fallisce NETTAMENTE più delle perturbazioni
+  innocue (sia in valore assoluto sia nel confronto appaiato
+  McNemar): **la modifica ha un problema reale** → lo riporto SENZA
+  proseguire oltre (niente proposta di emenda del gate in questo
+  caso).
+- **(c)** Se la posizione #24 mostra un valore anomalo nella
+  sostituzione `eval_potatura` (punteggio di patta/ripetizione,
+  punteggio incoerente con la posizione): lo riporto come possibile
+  difetto REALE e mi fermo, indipendentemente da cosa mostrino (a) e
+  (b).
+
+Queste tre condizioni non sono reciprocamente esclusive per
+costruzione (es. (b) e (c) potrebbero coesistere) — riporto tutto ciò
+che osservo, applicando ciascuna lettera separatamente ai propri
+dati, senza farne una sintesi unica se i risultati divergono.
+
+### Analisi 1 — tasso base: due perturbazioni innocue del riferimento
+
+### Analisi 2 — insieme non selezionato dalla profondità del test (≥200 posizioni, confronto appaiato, McNemar)
+
+### Analisi 3 — traccia individuale della posizione #24
+
+(sezioni da completare sotto, nell'ordine, DOPO questo commit delle
+regole)
+
 ## Esito
 
 **Preparazione completata, gate di correttezza FALLITO prima di
