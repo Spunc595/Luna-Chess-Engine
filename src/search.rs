@@ -660,6 +660,13 @@ fn negamax(
     let can_prune = !pv_node && !in_check && !is_mate_score(alpha) && !is_mate_score(beta);
     let static_eval = if can_prune { eval(board, nnue, params) } else { 0 };
 
+    // --- EVAL_POTATURA (Esperimento 08, Passo 2, commit i: rifattorizzazione) ---
+    // Valore usato in RFP/Futilita'/NMP al posto di `static_eval` diretto.
+    // In questo commit e' sempre uguale a `static_eval` (nessun cambiamento
+    // di comportamento, solo il nome usato dalle tre euristiche sotto):
+    // il commit successivo cambia SOLO come viene calcolato.
+    let eval_potatura = static_eval;
+
     // --- REVERSE FUTILITY PRUNING (Static Null Move Pruning) ---
     // If even after granting a safety margin proportional to depth the
     // static evaluation still remains above beta, the position is so
@@ -674,13 +681,13 @@ fn negamax(
     // complexity (one more array in `SearchInfo`, one write per node).
     if can_prune && new_depth <= RFP_MAX_DEPTH {
         let margin = RFP_MARGIN_PER_PLY * new_depth;
-        if static_eval - margin >= beta {
-            return static_eval - margin;
+        if eval_potatura - margin >= beta {
+            return eval_potatura - margin;
         }
     }
 
     // --- NULL MOVE PRUNING (with anti-zugzwang guard) ---
-    if allow_null && can_prune && new_depth >= 3 && static_eval >= beta
+    if allow_null && can_prune && new_depth >= 3 && eval_potatura >= beta
         && has_non_pawn_material(board, board.turno)
     {
         // NOTE: a reduction bonus tied to how much the static eval
@@ -737,7 +744,7 @@ fn negamax(
     // Futility Pruning parameters for this node: invariant for the whole
     // duration of the move loop, computed once outside the loop.
     let futility_applicable = can_prune && new_depth <= FUTILITY_MAX_DEPTH;
-    let futility_margin_value = static_eval + FUTILITY_MARGIN_PER_PLY * new_depth;
+    let futility_margin_value = eval_potatura + FUTILITY_MARGIN_PER_PLY * new_depth;
 
     let mut best_val = -INFINITY;
     let mut flag = Bound::Alpha;
