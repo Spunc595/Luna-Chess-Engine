@@ -672,6 +672,24 @@ quello che la corsa REALMENTE esegue — verificabile, come fatto poi,
 leggendo l'hash direttamente dal binario del processo in esecuzione
 (`/proc/<pid>/exe`), non solo dal file su disco.
 
+### 10.17 Ogni strumentazione di misura deve registrare l'identificativo di partita fin dal disegno iniziale (esperimento 07)
+Nella Fase A dell'esperimento 07, il protocollo pre-registrava un IC
+bootstrap PER PARTITA (cluster = partita, seme 20261201). La
+strumentazione (`exp07_log.txt`, scritta dal motore stesso) registrava
+solo contatori aggregati per riga, senza alcun identificativo di
+partita. Con `concurrency=2` nella misura locale, più processi motore
+per lato scrivono nello stesso file nel corso di tutte le partite
+della propria "corsia": le righe restano aggregabili nel totale ma non
+sono più attribuibili a una singola partita. Risultato: il bootstrap
+per partita richiesto dal protocollo non era calcolabile a posteriori
+dai dati raccolti, e si è dovuto riportare un IC approssimato non
+clusterizzato (più stretto del vero IC per partita) invece di quello
+pre-registrato. La lezione è generale: un identificativo di partita (o
+di round/coppia di apertura) va incluso in OGNI riga di log di misura
+fin dal disegno dello strumento, non aggiunto dopo aver visto che serve
+— a differenza di un bug nella logica di ricerca, un buco nel formato
+del log non si può correggere retroattivamente sui dati già raccolti.
+
 ---
 
 ## Riferimenti rapidi
