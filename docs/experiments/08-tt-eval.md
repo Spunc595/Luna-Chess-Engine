@@ -1044,3 +1044,148 @@ tasso base ora misurato.
 nessuna modifica proposta per `main`.** In attesa della decisione di
 Daniele sull'emenda del gate proposta sopra, o su qualunque altro
 passo successivo per l'esperimento 08.
+
+## Preparazione SPRT reale (2026-11-20) — Decisioni di Daniele, PRIMA di qualunque dato
+
+**elo0=0, elo1=4**, LLR trinomiale come in 06 (`exp06_llr.py`, commit
+`fd0af90`, non modificato), `alpha=beta=0,05`, tasso di patte 0,465
+(stesso valore misurato nell'esperimento 06, usato solo per le
+tabelle E[N] pre-registrate, non come input della formula LLR stessa,
+che stima `bayesElo`/`drawElo` dai risultati osservati). **tc=10+0,1,
+tetto 26.000 partite, tetto di tempo 168 ore, concurrency=2,
+Threads=1, Hash=64**, libro `UHO_4060_v4.epd`. **Riferimento = `main`
+attuale (binario aarch64 in servizio, hash `afedf120...`). Nuova =
+`main` + commit (ii) di 08** (`9a1eb73`, SENZA i commit successivi di
+diagnosi esplorativa — quelli non toccano il comportamento di ricerca
+e non fanno parte del cambiamento misurato).
+
+**Limite dichiarato**: Threads=1, Hash=64 **non sono** la
+configurazione del bot in servizio — nessun giudizio su Threads=2 o
+Hash=512 è tratto da questo SPRT, per nessuno dei due lati del
+confronto.
+
+### Passo 1 — build aarch64 sul server, directory nuova e separata
+
+`~/exp08_sprt_build/{rif,nuova}/` (NUOVA, separata da `~/exp06_sprt*`
+e da `~/v422_build`). Trasferimento via `git archive` + `scp`, sha256
+verificato identico PRIMA e DOPO il trasferimento:
+- `rif`: `git archive origin/main` (3d49a5b), sha256 archivio
+  `02056fed4f3e7ef9d05801affaeae8999880fb001c1117d775491f25315c5566`.
+- `nuova`: `git archive 9a1eb73`, sha256 archivio
+  `7e159e0bdffe8b0f2ef290ca67f23ee492a698fc50cf5ca9ac93acf5ee743713`.
+
+**Hash sha256 dei binari compilati (aarch64)**:
+- `rif`: `afedf120da267976faa7def6db232541ceebfcac2965b6f65825f0c61191588b`
+  — **identico al binario in servizio** (`~/luna-bot/bot/engines/luna`),
+  verificato PRIMA di qualunque dato. Nessuna anomalia: non mi sono
+  fermato.
+- `nuova`: `d26a792c9e24b9ae1ed5a716e953391ca7977bc636eb66a7441e27811c45e0a0`.
+
+**Gate sul server, entrambe le build**:
+- `cargo test --release --workspace`: **verde** su entrambe (42/45
+  lib test su `rif`, 47/50 su `nuova` — la differenza di 5 sono i
+  test unitari della regola `eval_potatura`, presenti solo in
+  `nuova`).
+- Bench depth 18, Threads 1: `rif` = **590.820 / 980.165** (identici
+  al bench locale x86-64 e ai valori di riferimento noti — confermano
+  la riproducibilità cross-piattaforma della ricerca a nodi fissi);
+  `nuova` = **755.138 / 1.265.510** (cambia per costruzione, stesso
+  rapporto già visto in locale, riportato non giudicato).
+- 100 posizioni depth 14 (`pgo_test_fens.txt`, sha256 confermato
+  identico al file canonico locale): **100/100 posizioni completate
+  senza errori su entrambe le build** (nessun crash, nessuna mossa
+  illegale — i nodi della `nuova` cambiano per costruzione, non
+  asseriti identici, coerente con l'Analisi 3 della diagnosi).
+- Test unitari della regola (`eval_potatura`): **5/5 verdi**, incluso
+  nel `cargo test` sopra.
+
+### Passo 2 — driver di 06 riusato, directory pulita, prova a secco
+
+**Riuso di `exp06_driver.py` (commit `fd0af90`) con UNA SOLA aggiunta
+dichiarata**: il tetto di tempo (`time_cap_hours`), assente nel
+driver di 06. Vedi la docstring di `exp08_driver.py` per il dettaglio
+e la motivazione (un tetto di tempo imposto dall'esterno, es. un
+timer systemd che uccide il processo, rischierebbe di lasciare il bot
+fermo senza riavviarlo). `exp06_llr.py` e `exp06_parse_block.py`
+riusati **senza alcuna modifica**.
+
+**Trovato per caso durante l'adattamento, segnalato**: `exp06_status.py`
+sul server (non presente nel git, trovato in `~/exp06_sprt/scripts/`)
+referenzia `cfg['max_duration_hours']`, un campo che il driver REALE
+di 06 non legge mai per fermarsi (solo testo informativo per una
+stima dell'ETA, scollegato dalla logica di arresto) — un'inconsistenza
+nella strumentazione di 06, non nel risultato dell'esperimento 06
+stesso (già chiuso). Non corretto in 06; `exp08_status.py` usa invece
+i campi REALI (`time_cap_hours`/`time_cap_start`).
+
+**Directory `~/exp08_sprt/` creata pulita** (nessun file di 06):
+
+```
+~/exp08_sprt/
+├── blocks/      (vuota)
+├── nuova/luna   (sha256 d26a792c..., Nov 20 15:26)
+├── rif/luna     (sha256 afedf120..., Nov 20 15:26)
+└── scripts/     (vuota prima dell'upload finale; poi: exp08_driver.py,
+                  exp06_llr.py, exp06_parse_block.py, exp08_status.py,
+                  exp08_config.json, exp08-sprt.service.example)
+```
+
+**Prova a secco, SOLO per i cambi** (bot finto `fake-bot-exp08`,
+installato/avviato/fermato/rimosso in una directory separata
+`~/exp08_dryrun/`, `luna-bot` reale mai toccato — verificato
+`is-active`/hash identico prima/durante/dopo):
+
+1. **Tetto di tempo con riavvio del bot**: `time_cap_hours=0,0007`
+   (2,5s), cutechess-cli finto (produce PGN istantaneo di 2 patte per
+   blocco). Risultato: dopo 51 blocchi (~2,5s), `"tetto di tempo di
+   0.0007h raggiunto"`, `decision=TimeCapReached`, bot finto
+   riavviato e confermato `is-active`. **Il bot NON resta fermo**.
+2. **Interruzione e ripresa** (stessa logica di 06, non modificata,
+   riverificata qui): processo del driver ucciso a forza
+   (`SIGKILL`) a metà del blocco 3 (bot finto già fermato, stato
+   `bot_stopped_at` impostato, `bot_restarted_at: null`). Alla
+   ripresa: **nessun nuovo tentativo di fermare il bot** (già fermo,
+   nessuna riga "fermo..." ripetuta), si riprende dal blocco 3,
+   prosegue fino al tetto di partite (20, in questa prova), riavvia
+   il bot finto con successo.
+3. **Comando di stato**: `exp08_status.py` eseguito sullo stato
+   finale della prova 2 — nessun errore, mostra correttamente
+   decisione/LLR/tetto di tempo rimanente/bot fermato-riavviato.
+4. **"Nessuna partita in corso"**: stessa funzione di 06
+   (`wait_no_game_in_progress`), non modificata — non ri-testata qui
+   a parte (esercitata implicitamente ad ogni avvio delle prove 1/2,
+   nessun'anomalia).
+
+**Pulizia completata**: bot finto rimosso (unit cancellata,
+`daemon-reload`), `~/exp08_dryrun/` rimossa, `luna-bot` reale
+confermato `active` con hash `afedf120...` invariato durante e dopo
+tutta la prova a secco.
+
+### Passo 3 — LLR a zero partite con elo1=4
+
+`exp06_llr.py 0 0 0 0 4 0.05 0.05` → **llr = -0,0001** (confini
+±2,9444). **Diverso da -0,0002** (il valore di 06 a elo1=5): i
+pseudo-conteggi di Jeffreys (0,5 per classe su vittorie/patte/
+sconfitte) producono un valore iniziale minuscolo ma non-nullo che
+dipende da `elo1` tramite la stima di `bayesElo`/`drawElo` a `n=0` —
+non è lo stesso numero per `elo1` diversi, confermato a mano
+ricalcolando entrambi i casi con lo stesso script non modificato.
+
+### Passo 4 — RUNBOOK
+
+`docs/experiments/08-RUNBOOK.md` creato — **nessun RUNBOOK
+pre-esistente trovato** (né nel git né sul server), dichiarato
+esplicitamente nel file stesso: comando di stato, come fermare/
+riavviare (tramite il driver, non a mano), dove sono stato/PGN/
+blocchi, cosa succede alla fine, LLR a zero partite, limite
+Threads=1/Hash=64.
+
+### Stato attuale: PRONTO, NIENTE AVVIATO
+
+`~/etc/systemd/system/exp08-sprt.service` **non esiste** (il
+`.example` non è stato installato). `~/exp08_sprt/state.json` **non
+esiste** (il driver non è mai stato lanciato nella directory reale).
+`luna-bot.service` **mai fermato** in questa preparazione. **In
+attesa del via ESPLICITO di Daniele per fermare il bot e avviare**.
+Nessun `--force`, nessuna PR, nessun tag, nessuna release, `main` non
+toccato.

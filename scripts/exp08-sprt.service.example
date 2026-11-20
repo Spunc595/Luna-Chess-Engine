@@ -1,0 +1,36 @@
+# Esperimento 08 -- unit systemd REALE (scritta, NON installata/abilitata
+# da questa preparazione). Da installare in /etc/systemd/system/exp08-sprt.service
+# solo dopo il "via" esplicito di Daniele, con:
+#   sudo cp exp08-sprt.service.example /etc/systemd/system/exp08-sprt.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl start exp08-sprt.service
+#
+# Restart=on-failure: un crash VERO del driver (eccezione non gestita,
+# connessione SSH persa non conta perche' systemd non e' una shell) fa
+# ripartire il processo, che riprende dallo stato salvato (mai da zero).
+# Un'uscita 0 del driver significa "concluso regolarmente" (decisione LLR,
+# tetto di partite O DI TEMPO raggiunto, o anomalia gia' gestita col bot
+# riavviato) e il driver stesso disabilita questa unit, quindi non viene
+# rilanciato inutilmente.
+#
+# NESSUN RuntimeMaxSec qui: il tetto di tempo (168h) e' gestito DENTRO
+# exp08_driver.py (vedi la sua docstring), non da systemd -- un
+# RuntimeMaxSec ucciderebbe il processo a forza anche a meta' del
+# riavvio del bot, lasciandolo potenzialmente fermo. Il driver stesso
+# controlla il tempo trascorso prima di ogni nuovo blocco e si ferma
+# da solo, in modo graceful, riavviando il bot come per il tetto di
+# partite.
+[Unit]
+Description=Esperimento 08 -- SPRT eval_potatura (commit ii), fermo continuo
+After=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/exp08_sprt
+ExecStart=/usr/bin/python3 /home/ubuntu/exp08_sprt/scripts/exp08_driver.py /home/ubuntu/exp08_sprt/scripts/exp08_config.json
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
