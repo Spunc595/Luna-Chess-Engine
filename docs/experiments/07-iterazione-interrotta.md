@@ -429,19 +429,74 @@ dati non già pronti.
 
 ### Risultati misurati
 
-Esposizione aggregata 0,538% (78/14.493) — **non disponibile come IC
-per partita** per il problema di attribuzione del log segnalato sopra.
-Riduzione di varianza pentanomiale-a-coppie vs trinomiale indipendente:
-27,6%, dai dati reali dell'esperimento 06.
+**Esposizione: 0,538% (78/14.493 mosse), 120 partite.**
 
-### Esito (positivo / negativo / non concludente) e perché, se noto
+IC al 95% **approssimato, su 78/14.493 trattate come mosse
+indipendenti (binomiale/Wilson)**: **[0,43% ; 0,67%]**.
 
-**NON CONCLUDENTE per la Fase A**: il punto stimato (0,538%) cade in
-zona grigia, e l'IC per partita richiesto dalla regola di decisione
-non è calcolabile dai dati raccolti per un problema di progettazione
-del logging (segnalato, non nascosto). In attesa della decisione di
-Daniele su come procedere (ripetere la misura con un identificativo
-di partita per riga, o decidere sulla sola stima aggregata).
+**Deviazione dichiarata dal protocollo**: l'IC pre-registrato era per
+partita (cluster = partita, bootstrap seme 20261201, 10.000
+ricampionamenti). Non è calcolabile da questi dati perché
+`exp07_log.txt` non porta un identificativo di partita (vedi "Passo 2
+— misura Fase A" sopra). L'IC riportato qui tratta le 14.493 mosse
+come osservazioni indipendenti, il che **ignora la correlazione tra
+mosse della stessa partita** (mosse di una partita con molte
+interruzioni tendono a co-occorrere) — l'intervallo vero, per
+partita, è **più largo** di quello riportato. Questo IC è quindi una
+stima accessoria, non la misura pre-registrata.
+
+(d) Tempo medio "rimasto non usato" nelle iterazioni scartate:
+**-1,68 ms** (leggero superamento del limite, non margine sprecato —
+coerente con la granularità per-nodo di `check_time()`).
+
+Riduzione di varianza pentanomiale-a-coppie vs trinomiale indipendente
+(Passo 3, dati dell'esperimento 06): **27,6%**.
+
+### Esito (positivo / negativo / non concludente) e perché
+
+**Fase A: esposizione sotto la soglia di proseguimento (2%)**, nella
+fascia "decide Daniele" (0,5%–2%), vicino al limite inferiore.
+
+**Decisione (Daniele, su raccomandazione, 2026-11-20): NON si procede
+a Fase B/C, nessun SPRT.** Esperimento 07 si archivia come
+"esposizione bassa".
+
+**Motivo della decisione**: a un'esposizione dell'ordine di 0,5%
+delle mosse, anche nell'ipotesi (non misurata, non verificabile senza
+Fase B/C) che la regola proposta scelga sempre la mossa migliore
+quando interviene, l'effetto atteso sulla forza complessiva è
+dell'ordine di **meno di 1 Elo** — una stima grezza di ordine di
+grandezza (frazione di mosse cambiate × un effetto per mossa
+ragionevole, nessun modello formale), **non una misura**: non è stata
+condotta alcuna Fase B/C, nessun dato di forza reale esiste per questo
+esperimento. Non si ritiene questo ordine di grandezza sufficiente a
+giustificare l'investimento di partite di un SPRT (che richiederebbe
+migliaia di partite per rilevare un effetto di quella taglia, anche
+con il guadagno pentanomiale del 27,6% stimato al Passo 3).
+
+### Limiti dichiarati
+
+- Regime: tc = **10+0,1**, un **thread**, **x86-64** (PC locale, non
+  Oracle/aarch64).
+- Nessun giudizio su controlli di tempo lunghi: l'esposizione a
+  controlli lunghi (dove le interruzioni a metà iterazione sono più
+  rare, essendoci più tempo per profondità) non è stata misurata e
+  potrebbe essere sistematicamente diversa (probabilmente più bassa).
+- L'IC riportato sopra è non-clusterizzato (vedi deviazione dal
+  protocollo) — più stretto del vero IC per partita.
+- La stima "<1 Elo" è un ordine di grandezza dichiarato come tale, non
+  un risultato di SPRT: nessuna Fase B/C eseguita, nessun dato di
+  forza reale raccolto.
+
+### Codice
+
+**Nessuna modifica al codice del motore integrata in `main`.** Il
+codice di strumentazione (`exp07_instrument`, `exp07_candidate_this_iter`
+in `SearchInfo`, opzione UCI `Exp07Instrument`) resta esclusivamente
+sul branch `exp/07-iterazione-interrotta`, non proposto per merge. La
+regola di accettazione proposta al Passo 0 non è stata implementata
+come comportamento reale (solo i contatori di misura, Fase A) — resta
+una proposta scritta, non codice in produzione.
 
 ### Cosa abbiamo imparato (anche se negativo)
 
@@ -455,3 +510,10 @@ codice. La riduzione del 27,6% di varianza pentanomiale-a-coppie è un
 dato riutilizzabile per dimensionare qualunque futuro SPRT di questo
 progetto che usi `UHO_4060_v4.epd` con `-repeat`, indipendentemente
 dall'esperimento 07 stesso.
+
+**Lezione per `docs/METHOD.md`**: ogni strumentazione di misura deve
+registrare un identificativo di partita in ogni riga fin dal
+disegno iniziale, non aggiunto a posteriori — altrimenti l'analisi
+per cluster pre-registrata (bootstrap per partita, qui richiesto dal
+protocollo stesso) non è calcolabile dai dati raccolti, come accaduto
+in questo esperimento con `exp07_log.txt` sotto `concurrency>1`.
