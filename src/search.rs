@@ -381,6 +381,71 @@ fn is_mate_score(score: i32) -> bool {
     score.abs() >= MATE_THRESHOLD
 }
 
+/// Esperimento 08: refines `static_eval` with a TT-backed score for
+/// RFP/Futility/NMP, when the TT holds something more informative than
+/// the plain static eval in the direction that matters. Accepts the TT
+/// score only when it is `Exact`, or a bound that is strictly MORE
+/// informative than `static_eval` in its own direction (a lower bound
+/// strictly above it, an upper bound strictly below it); otherwise keeps
+/// `static_eval` unchanged. Mate scores from the TT are excluded: a mate
+/// bound here would either dominate the margin comparisons outright or
+/// need its own ply-shift handling that the three callers don't expect.
+#[inline(always)]
+fn compute_eval_potatura(static_eval: i32, tt_peek: Option<(i32, crate::tt::Bound)>) -> i32 {
+    use crate::tt::Bound;
+    match tt_peek {
+        Some((tt_score, _)) if is_mate_score(tt_score) => static_eval,
+        Some((tt_score, Bound::Exact)) => tt_score,
+        Some((tt_score, Bound::Beta)) if tt_score > static_eval => tt_score,
+        Some((tt_score, Bound::Alpha)) if tt_score < static_eval => tt_score,
+        _ => static_eval,
+    }
+}
+
+#[cfg(test)]
+mod eval_potatura_tests {
+    use super::*;
+    use crate::tt::Bound;
+
+    #[test]
+    fn nessuna_voce_tt_mantiene_static_eval() {
+        assert_eq!(compute_eval_potatura(37, None), 37);
+    }
+
+    #[test]
+    fn limite_esatto_sostituisce_sempre_static_eval() {
+        assert_eq!(compute_eval_potatura(37, Some((100, Bound::Exact))), 100);
+        assert_eq!(compute_eval_potatura(37, Some((-100, Bound::Exact))), -100);
+    }
+
+    #[test]
+    fn limite_inferiore_beta_sostituisce_solo_se_sopra_static_eval() {
+        // limite inferiore (Beta) sopra static_eval: piu' informativo, sostituisce.
+        assert_eq!(compute_eval_potatura(37, Some((100, Bound::Beta))), 100);
+        // limite inferiore sotto o uguale a static_eval: non aggiunge informazione, resta static_eval.
+        assert_eq!(compute_eval_potatura(37, Some((10, Bound::Beta))), 37);
+        assert_eq!(compute_eval_potatura(37, Some((37, Bound::Beta))), 37);
+    }
+
+    #[test]
+    fn limite_superiore_alpha_sostituisce_solo_se_sotto_static_eval() {
+        // limite superiore (Alpha) sotto static_eval: piu' informativo, sostituisce.
+        assert_eq!(compute_eval_potatura(37, Some((-20, Bound::Alpha))), -20);
+        // limite superiore sopra o uguale a static_eval: non aggiunge informazione, resta static_eval.
+        assert_eq!(compute_eval_potatura(37, Some((100, Bound::Alpha))), 37);
+        assert_eq!(compute_eval_potatura(37, Some((37, Bound::Alpha))), 37);
+    }
+
+    #[test]
+    fn punteggio_di_matto_escluso_qualunque_sia_il_bound() {
+        let matto = MATE_THRESHOLD + 5;
+        assert_eq!(compute_eval_potatura(37, Some((matto, Bound::Exact))), 37);
+        assert_eq!(compute_eval_potatura(37, Some((-matto, Bound::Exact))), 37);
+        assert_eq!(compute_eval_potatura(37, Some((matto, Bound::Beta))), 37);
+        assert_eq!(compute_eval_potatura(37, Some((-matto, Bound::Alpha))), 37);
+    }
+}
+
 /// Anti-zugzwang guard for Null Move Pruning: true if side `side` owns at
 /// least one piece other than pawns and king. In king-and-pawn-only
 /// endgames "passing the turn" can be artificially advantageous
@@ -660,12 +725,21 @@ fn negamax(
     let can_prune = !pv_node && !in_check && !is_mate_score(alpha) && !is_mate_score(beta);
     let static_eval = if can_prune { eval(board, nnue, params) } else { 0 };
 
-    // --- EVAL_POTATURA (Esperimento 08, Passo 2, commit i: rifattorizzazione) ---
+    // --- EVAL_POTATURA (Esperimento 08, Passo 2, commit ii: cambiamento reale) ---
     // Valore usato in RFP/Futilita'/NMP al posto di `static_eval` diretto.
-    // In questo commit e' sempre uguale a `static_eval` (nessun cambiamento
-    // di comportamento, solo il nome usato dalle tre euristiche sotto):
-    // il commit successivo cambia SOLO come viene calcolato.
-    let eval_potatura = static_eval;
+    // Raffinato con un punteggio della TT quando la voce esiste e, nella
+    // propria direzione, e' piu' informativa di `static_eval` (vedi
+    // `compute_eval_potatura`). La sonda qui e' SEPARATA da quella di
+    // `tt.probe` a riga ~640: quella produce gia' un cutoff diretto per i
+    // nodi non-PV con profondita' sufficiente, nel qual caso questa riga
+    // non viene nemmeno raggiunta; questa invece non ha alcun gate sulla
+    // profondita' della voce, proprio per i casi (voce presente ma non
+    // sufficientemente profonda) in cui si arriva fin qui.
+    let eval_potatura = if can_prune {
+        compute_eval_potatura(static_eval, tt.peek_score(board.hash, ply as i32))
+    } else {
+        static_eval
+    };
 
     // --- REVERSE FUTILITY PRUNING (Static Null Move Pruning) ---
     // If even after granting a safety margin proportional to depth the

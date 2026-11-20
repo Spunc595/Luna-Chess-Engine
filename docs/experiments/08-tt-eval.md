@@ -409,9 +409,117 @@ applicata (coerente con `docs/METHOD.md` §7).
 Da registrare al momento del commit di questo stesso file (Passo 0+1,
 prima di qualunque codice).
 
+## Hash del commit del protocollo (registrato)
+
+`f4a4c9b` (commit del solo protocollo, Passo 0+1, prima di qualunque
+codice/dato).
+
 ---
+
+## Passo 2 — commit (i): rifattorizzazione (2026-11-20)
+
+`eval_potatura` introdotta uguale a `static_eval`, usata al posto del
+nome `static_eval` in RFP (confronto e valore ritornato), futilità
+(margine) e NMP (condizione). Gate a nodi identici: bench depth
+18/Threads 1 = **590.820 / 980.165**, identici al riferimento
+`3d49a5b` (`wt_exp07_rif`, sha256 `bf039a44abd5c6ce601e6b146b88d06a9859789a67774c0d0f8b116b632fd873`).
+`cargo test --release --workspace`: verde. sha256 binario x86-64:
+`319cdb0ae0f6e147486f7873ff3418b98a0d1fbe3af6b2842d760c448cb40af4`.
+Commit: `72bf03b`.
+
+## Passo 2 — commit (ii): cambiamento reale (2026-11-20)
+
+`TranspositionTable::peek_score` aggiunto (`tt.rs`): legge la voce TT
+SENZA il gate di profondità/alpha/beta di `probe`, già normalizzata
+per il ply corrente. `compute_eval_potatura` aggiunta (`search.rs`,
+funzione pura, testabile senza board/TT reali) e cablata in
+`negamax`, SOLO quando `can_prune` è vero, esattamente come
+`static_eval`.
+
+**Test unitari della regola** (5, tutti verdi): nessuna voce TT
+(mantiene `static_eval`), limite esatto (sostituisce sempre),
+limite inferiore sopra/sotto/uguale a `static_eval` (sostituisce solo
+se sopra), limite superiore sotto/sopra/uguale (sostituisce solo se
+sotto), punteggio di matto escluso con qualunque bound.
+`cargo test --release --workspace`: **verde** (tutti i test esistenti
+passano, inclusi i 5 nuovi).
+`cargo check --release --target aarch64-unknown-linux-gnu`: **verde**
+(solo verifica di compilazione, nessuna build eseguita su Oracle).
+
+**I nodi del bench cambiano per costruzione** (riportati, non
+giudicati): mediogioco depth 18, 590.820 → **755.138** (+27,8%);
+finale_pedoni depth 18, 980.165 → **1.265.510** (+29,1%).
+
+**Gate di matti forzati — FALLITO, condizione di stop scattata**:
+
+60 posizioni di matto forzato in ≤5 mosse (KQvK/KRvK/KQRvK/KRRvK,
+posizionamento casuale legale via `python-chess`, seme 20261201),
+classificate dalla build di **riferimento** (`wt_exp07_rif`, stessa
+`3d49a5b`, non modificata) a profondità fissa 12 — script
+`scripts/exp08_gen_mates.py`, dati in
+`scripts/exp08_mate_positions.epd`. La build **modificata** (commit
+ii), stessa profondità 12, doveva trovare lo stesso matto o uno più
+breve, con PV composta solo da mosse legali (verificato riproducendo
+la partita con `python-chess`) — script
+`scripts/exp08_check_mates.py`.
+
+**Risultato: 49/60 OK, 11/60 FALLITI.** Nessuna mossa illegale nelle
+11 posizioni fallite (verificato: tutti i fallimenti sono "nessun
+matto trovato entro depth 12" o "matto trovato ma più lungo del
+riferimento", non PV illegali). Dettaglio dei fallimenti:
+
+| # | FEN | matto riferimento | esito build modificata |
+|---|---|---|---|
+| 17 | `8/8/8/R3R3/3k4/8/7K/8 w - - 0 1` | 5 | nessun matto trovato entro depth 12 |
+| 19 | `5K2/8/4Q3/7k/8/8/8/8 w - - 0 1` | 5 | nessun matto trovato entro depth 12 |
+| 21 | `8/R6R/8/4K3/8/5k2/8/8 w - - 0 1` | 3 | matto trovato in 4 (più lungo) |
+| 24 | `8/5K2/8/6k1/8/8/1RR5/8 w - - 0 1` | 3 | nessun matto trovato entro depth 12 |
+| 35 | `8/8/8/Q7/4K3/8/5k2/8 w - - 0 1` | 4 | matto trovato in 5 (più lungo) |
+| 36 | `k7/8/8/8/2K5/8/8/6Q1 w - - 0 1` | 4 | nessun matto trovato entro depth 12 |
+| 37 | `8/8/8/Q2K4/8/8/1k6/8 w - - 0 1` | 4 | nessun matto trovato entro depth 12 |
+| 40 | `8/2Q5/6k1/8/4K3/8/4R3/8 w - - 0 1` | 3 | nessun matto trovato entro depth 12 |
+| 43 | `8/8/8/1R3R2/8/8/8/3K3k w - - 0 1` | 3 | nessun matto trovato entro depth 12 |
+| 44 | `6k1/8/8/4R3/8/8/6K1/Q7 w - - 0 1` | 2 | nessun matto trovato entro depth 12 |
+| 60 | `1k6/8/8/8/4R3/1K6/8/3R4 w - - 0 1` | 3 | nessun matto trovato entro depth 12 |
+
+**Per la condizione di stop pre-registrata sopra**, questo risultato
+impone di **fermarsi e riportare, prima di qualunque SPRT** — non
+solo perché nessun SPRT era autorizzato in questa preparazione, ma
+perché il gate stesso (pre-registrato come condizione di
+accettazione minima prima di considerare un SPRT) non è superato.
+
+**Ipotesi non verificata, dichiarata come tale**: il cambiamento
+rende RFP/NMP/futilità più aggressive o diverse in alcune posizioni
+(i nodi crescono del 28-29% nei due benchmark sopra, segno di una
+ricerca complessivamente diversa, non necessariamente solo più
+ampia), e in queste 11 posizioni con pochi pezzi e matti molto
+precisi, un cutoff basato su `eval_potatura` potrebbe tagliare la
+sola linea che porta al matto breve entro il budget di profondità 12.
+**Non verificato riga per riga quale delle tre euristiche (RFP,
+futilità, NMP) sia la causa in ciascun caso** — richiederebbe
+un'analisi caso per caso (es. disattivare singolarmente le tre
+sostituzioni e ripetere il gate su queste 11 posizioni) non eseguita
+qui, perché andrebbe oltre la preparazione richiesta e introdurrebbe
+nuove variabili non pre-registrate.
+
+**Hash sha256, x86-64 locale**: `91783726748ed5894b8b162aa4ae5c626c2115329845522e579e48dc062af804`.
+**aarch64**: non costruito (il via di Daniele per la build aarch64
+riguardava comunque solo la verifica di compilazione separata dal
+bot, non eseguita oltre `cargo check` vista la condizione di stop
+sopra).
 
 ## Esito
 
-(da completare dopo il Passo 2 e un'eventuale fase successiva, SOLO
-con il via esplicito di Daniele per qualunque SPRT)
+**Preparazione completata, gate di correttezza FALLITO prima di
+qualunque SPRT.** Passo 0 e Passo 1 completati prima di ogni dato.
+Passo 2, commit (i) (rifattorizzazione pura): gate a nodi identici
+superato. Passo 2, commit (ii) (cambiamento reale): test unitari
+della regola verdi, `cargo test`/`cargo check aarch64` verdi, ma il
+**gate di matti forzati fallisce su 11/60 posizioni** (matto non
+trovato entro la profondità di riferimento, o trovato più lungo —
+nessuna mossa illegale). Per la condizione di stop pre-registrata,
+**ci si ferma qui**: nessun SPRT eseguito, nessuna build aarch64 reale
+sul server, nessuna modifica proposta per `main`. In attesa della
+decisione di Daniele su come procedere (es. restringere la regola,
+analizzare le 11 posizioni singolarmente, o chiudere l'esperimento
+come negativo a questo stadio).

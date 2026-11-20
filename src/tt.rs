@@ -224,6 +224,23 @@ impl TranspositionTable {
         None
     }
 
+    /// Esperimento 08: peeks at the entry for `key` regardless of its
+    /// stored depth or of any alpha/beta cutoff condition (unlike
+    /// `probe`), already converted to this node's ply convention. Used by
+    /// `eval_potatura` (search.rs) to borrow a TT-backed score for the
+    /// pruning heuristics even when the entry is not deep enough to
+    /// produce a direct `probe` cutoff -- exactly the case where `probe`
+    /// returns `None` and the caller falls through to the static eval.
+    pub fn peek_score(&self, key: u64, ply: i32) -> Option<(i32, Bound)> {
+        self.read(key).map(|entry| {
+            let score = Self::score_from_tt(entry.score, ply);
+            let bound = if entry.bound == Bound::Exact as u8 { Bound::Exact }
+                else if entry.bound == Bound::Beta as u8 { Bound::Beta }
+                else { Bound::Alpha };
+            (score, bound)
+        })
+    }
+
     // Helper method to retrieve the move (used for move ordering)
     pub fn get_move(&self, key: u64) -> Mossa {
         match self.read(key) {

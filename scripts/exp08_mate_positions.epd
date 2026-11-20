@@ -1,0 +1,60 @@
+3k4/8/8/4K3/4R3/8/8/5Q2 w - - 0 1 ;mate_rif=3;pv_rif=f1f7 d8c8 e5f6 c8b8 e4e8
+8/8/1Q6/8/R7/8/2k3K1/8 w - - 0 1 ;mate_rif=3;pv_rif=b6c5 c2b1 a4b4 b1a1 c5a5
+1R6/8/8/k7/3R3K/8/8/8 w - - 0 1 ;mate_rif=2;pv_rif=h4g4 a5a6 d4a4
+8/8/8/k7/6K1/6R1/5R2/8 w - - 0 1 ;mate_rif=3;pv_rif=g3b3 a5a4 f2b2 a4a5 b2a2
+5K2/7R/8/8/R7/8/8/4k3 w - - 0 1 ;mate_rif=2;pv_rif=h7h2 e1f1 a4a1
+8/4k3/2R5/8/1K6/8/5Q2/8 w - - 0 1 ;mate_rif=3;pv_rif=f2b6 e7f8 b6b7 f8g8 c6c8
+5k2/Q7/8/K2R4/8/8/8/8 w - - 0 1 ;mate_rif=1;pv_rif=d5d8
+8/K7/7Q/8/6k1/7R/8/8 w - - 0 1 ;mate_rif=5;pv_rif=h6h5 g4f4 a7b6 f4e4 b6c5 e4f4 h3f3 f4e4 h5d5
+8/8/8/6RQ/3k4/8/1K6/8 w - - 0 1 ;mate_rif=2;pv_rif=h5f3 d4c4 f3e4
+1k6/8/8/6Q1/8/4K3/8/7R w - - 0 1 ;mate_rif=2;pv_rif=g5e7 b8a8 h1h8
+5Q2/3R4/8/1K6/8/8/8/k7 w - - 0 1 ;mate_rif=2;pv_rif=d7d2 a1b1 f8f1
+1Q6/4k3/8/3K4/8/8/8/7R w - - 0 1 ;mate_rif=2;pv_rif=h1f1 e7d7 f1f7
+7R/8/8/8/8/R1K5/8/6k1 w - - 0 1 ;mate_rif=2;pv_rif=a3a2 g1f1 h8h1
+8/8/8/2R5/8/1R5K/8/k7 w - - 0 1 ;mate_rif=1;pv_rif=c5a5
+8/R7/8/8/7k/K7/8/5R2 w - - 0 1 ;mate_rif=2;pv_rif=a7g7 h4h3 f1h1
+8/3K4/8/4k3/8/8/5R2/1R6 w - - 0 1 ;mate_rif=2;pv_rif=b1b4 e5d5 f2f5
+8/8/8/R3R3/3k4/8/7K/8 w - - 0 1 ;mate_rif=5;pv_rif=a5c5 d4d3 h2g3 d3d2 g3f3 d2d1 e5d5 d1e1 c5c1
+2R5/8/8/4K3/7R/k7/8/8 w - - 0 1 ;mate_rif=2;pv_rif=c8b8 a3a2 h4a4
+5K2/8/4Q3/7k/8/8/8/8 w - - 0 1 ;mate_rif=5;pv_rif=f8f7 h5h4 e6e3 h4g4 f7g6 g4h4 g6f5 h4h5 e3g5
+8/8/k7/8/3K4/8/7Q/8 w - - 0 1 ;mate_rif=4;pv_rif=h2c7 a6b5 c7b7 b5a4 d4c4 a4a3 b7b3
+8/R6R/8/4K3/8/5k2/8/8 w - - 0 1 ;mate_rif=3;pv_rif=a7a2 f3g4 a2a3 g4g5 a3g3
+6RK/8/6R1/8/8/k7/8/8 w - - 0 1 ;mate_rif=2;pv_rif=g8b8 a3a2 g6a6
+8/4k3/5R2/2K5/8/8/8/R7 w - - 0 1 ;mate_rif=4;pv_rif=a1a6 e7d8 f6f7 d8e8 f7h7 e8d8 a6a8
+8/5K2/8/6k1/8/8/1RR5/8 w - - 0 1 ;mate_rif=3;pv_rif=c2c4 g5h5 b2b5 h5h6 c4h4
+8/8/2R5/3K4/k7/8/6R1/8 w - - 0 1 ;mate_rif=2;pv_rif=d5c4 a4a5 g2a2
+7R/8/8/8/1k6/5K2/8/3R4 w - - 0 1 ;mate_rif=4;pv_rif=h8c8 b4b3 d1b1 b3a2 c8b8 a2a3 b1a1
+8/3R4/8/8/8/4K3/7k/8 w - - 0 1 ;mate_rif=3;pv_rif=e3f3 h2h1 f3f2 h1h2 d7h7
+4k3/8/8/5K2/2R5/5Q2/8/8 w - - 0 1 ;mate_rif=2;pv_rif=f3b7 e8f8 c4c8
+8/8/8/8/1R6/8/7k/5K2 w - - 0 1 ;mate_rif=2;pv_rif=b4b3 h2h1 b3h3
+8/7k/8/1Q3R1K/8/8/8/8 w - - 0 1 ;mate_rif=2;pv_rif=f5f7 h7h8 b5e8
+4K3/8/8/2k5/8/8/1Q6/5R2 w - - 0 1 ;mate_rif=5;pv_rif=f1f6 c5d5 b2b4 d5e5 e8e7 e5d5 f6f5 d5c6 f5c5
+7k/8/1R2R3/5K2/8/8/8/8 w - - 0 1 ;mate_rif=2;pv_rif=b6b7 h8g8 e6e8
+2K5/8/8/8/6R1/8/k7/5R2 w - - 0 1 ;mate_rif=3;pv_rif=g4g3 a2b2 f1f2 b2b1 g3g1
+8/8/8/8/2K5/8/7Q/2k5 w - - 0 1 ;mate_rif=2;pv_rif=c4c3 c1b1 h2b2
+8/8/8/Q7/4K3/8/5k2/8 w - - 0 1 ;mate_rif=4;pv_rif=a5g5 f2e2 g5g2 e2d1 e4d3 d1c1 g2c2
+k7/8/8/8/2K5/8/8/6Q1 w - - 0 1 ;mate_rif=4;pv_rif=g1g7 a8b8 c4c5 b8a8 c5c6 a8b8 g7b7
+8/8/8/Q2K4/8/8/1k6/8 w - - 0 1 ;mate_rif=4;pv_rif=d5c4 b2c2 a5a2 c2d1 c4d3 d1e1 a2e2
+5R2/3R4/8/8/7K/8/8/6k1 w - - 0 1 ;mate_rif=2;pv_rif=d7d2 g1h1 f8f1
+6k1/8/4R1K1/8/8/8/8/8 w - - 0 1 ;mate_rif=1;pv_rif=e6e8
+8/2Q5/6k1/8/4K3/8/4R3/8 w - - 0 1 ;mate_rif=3;pv_rif=e2g2 g6f6 c7g7 f6e6 g2g6
+8/8/8/1R6/2RK4/k7/8/8 w - - 0 1 ;mate_rif=2;pv_rif=b5b6 a3a2 c4a4
+8/1R6/4R3/8/7K/8/8/5k2 w - - 0 1 ;mate_rif=2;pv_rif=h4g3 f1g1 e6e1
+8/8/8/1R3R2/8/8/8/3K3k w - - 0 1 ;mate_rif=3;pv_rif=f5g5 h1h2 b5b6 h2h1 b6h6
+6k1/8/8/4R3/8/8/6K1/Q7 w - - 0 1 ;mate_rif=2;pv_rif=e5e7 g8f8 a1g7
+8/8/8/6R1/8/8/3K3R/1k6 w - - 0 1 ;mate_rif=2;pv_rif=d2c3 b1a1 g5g1
+6K1/4k3/8/6R1/8/8/3Q4/8 w - - 0 1 ;mate_rif=2;pv_rif=g5e5 e7f6 d2d6
+5k2/8/8/8/2K5/1R4Q1/8/8 w - - 0 1 ;mate_rif=2;pv_rif=g3c7 f8g8 b3b8
+8/5Q2/2K1R3/8/8/8/8/7k w - - 0 1 ;mate_rif=2;pv_rif=e6g6 h1h2 f7h7
+6R1/8/8/8/2K5/k7/8/1R6 w - - 0 1 ;mate_rif=1;pv_rif=g8a8
+2Q5/8/8/8/k7/8/3K4/8 w - - 0 1 ;mate_rif=3;pv_rif=c8b7 a4a3 d2c3 a3a2 b7b2
+4K3/7k/8/8/8/8/8/R7 w - - 0 1 ;mate_rif=3;pv_rif=e8f7 h7h6 a1a5 h6h7 a5h5
+K7/1Q6/8/8/8/4R3/k7/8 w - - 0 1 ;mate_rif=2;pv_rif=b7b3 a2a1 e3e1
+8/8/R7/7k/8/8/4KQ2/8 w - - 0 1 ;mate_rif=2;pv_rif=f2g2 h5h4 a6h6
+8/8/6k1/3R4/8/8/Q6K/8 w - - 0 1 ;mate_rif=3;pv_rif=a2a6 g6f7 d5d7 f7e8 a6c8
+8/8/4Q3/8/8/8/5K2/3k4 w - - 0 1 ;mate_rif=3;pv_rif=e6a2 d1c1 f2e3 c1d1 a2b1
+1K6/2Q5/8/8/6R1/1k6/8/8 w - - 0 1 ;mate_rif=3;pv_rif=c7c5 b3a2 c5c2 a2a1 g4g1
+8/6R1/8/8/2R5/7k/5K2/8 w - - 0 1 ;mate_rif=1;pv_rif=g7h7
+5k2/8/8/4K3/8/8/8/6Q1 w - - 0 1 ;mate_rif=2;pv_rif=e5e6 f8e8 g1g8
+8/8/4K3/8/5R1R/8/8/2k5 w - - 0 1 ;mate_rif=2;pv_rif=f4f2 c1b1 h4h1
+1k6/8/8/8/4R3/1K6/8/3R4 w - - 0 1 ;mate_rif=3;pv_rif=d1c1 b8b7 e4b4 b7a7 c1a1
