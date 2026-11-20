@@ -1,0 +1,417 @@
+# 08 — Punteggio della TT per rifinire la valutazione nelle decisioni di potatura
+
+## Passo 0 — lettura del codice (PRIMA del protocollo)
+
+Riferimenti a `src/search.rs` e `src/tt.rs` sul commit base `3d49a5b`
+(`origin/main`).
+
+### (a) Valutazione statica e sonda TT: ordine, formato, normalizzazione di matto
+
+In `negamax` (dichiarata riga 578):
+- **Riga 640**: `if let Some(entry) = tt.probe(board.hash, depth, ply as i32, alpha, beta) { if !pv_node { return entry; } }` —
+  la sonda TT avviene PRIMA di qualunque calcolo di valutazione statica
+  (riga 661, più sotto nel codice). Per i nodi non-PV con un hit
+  sufficiente (vedi sotto), la funzione esce qui e **non arriva mai**
+  alla valutazione statica né alle tre potature che la usano.
+- **Riga 644**: `tt.get_move(board.hash)` — letta DOPO la sonda,
+  sempre (anche se la sonda non ha prodotto un cutoff), per
+  l'ordinamento mosse e IIR.
+- **Riga 661**: `let static_eval = if can_prune { eval(board, nnue, params) } else { 0 };`
+  — la valutazione statica è calcolata SOLO se `can_prune`
+  (riga 660: `!pv_node && !in_check && !is_mate_score(alpha) && !is_mate_score(beta)`),
+  quindi mai nei nodi PV, in scacco, o già vicino a un punteggio di
+  matto — esattamente i nodi dove RFP/futilità/NMP non si applicano
+  comunque.
+
+**`TranspositionTable::probe` (`tt.rs:207-225`)**: ritorna
+`Some(score)` SOLO se `entry.depth as i32 >= depth` (riga 209,
+il gate di profondità richiesta dalla chiamata) E il bound soddisfa
+la condizione di cutoff (`Exact` sempre; `Alpha`/limite superiore solo
+se `score <= alpha`; `Beta`/limite inferiore solo se `score >= beta`).
+**Se il gate di profondità o quello di bound non sono soddisfatti,
+`probe` ritorna `None` e la funzione prosegue normalmente** fino alla
+valutazione statica (riga 661) — è esattamente in questo "quasi hit"
+(voce presente ma non sufficiente per un cutoff diretto) che
+`eval_potatura` avrebbe effetto: quando la sonda ha già prodotto un
+cutoff (riga 640-642), RFP/futilità/NMP non vengono mai raggiunte in
+questa chiamata, quindi `eval_potatura` non avrebbe nulla da
+sostituire in quel caso.
+
+**Formato di salvataggio (`tt.rs:12-18`, `TTEntry`)**: `score: i32`,
+`move_data: u16`, `depth: u8`, `bound: u8` (`Bound::Exact=1`,
+`Bound::Alpha=2` = limite superiore, `Bound::Beta=3` = limite
+inferiore — nota la convenzione: "Alpha" nel nome del bound non è
+l'`alpha` del nodo corrente, è il tipo di limite). Impacchettati in un
+singolo `u64` (`pack_data`/`unpack_data`, righe 27-51) dentro un
+bucket lock-free a due parole XOR (righe 53-65).
+
+**Normalizzazione dei punteggi di matto (`tt.rs:174-188`)**:
+`score_to_tt` (righe 174-178) trasla un punteggio di matto da
+"distanza dalla radice di QUESTA ricerca" a una forma indipendente
+dal ply (aggiunge/sottrae `ply` quando `|score| >= MATE_THRESHOLD`);
+`score_from_tt` (righe 184-188) fa l'inverso al momento della lettura,
+ri-espresso rispetto al ply del nodo CORRENTE (che può differire da
+quello di scrittura). `MATE_THRESHOLD = MATE_SCORE - MAX_PLY = 49.000 - 64 = 48.936`
+(righe 11, 33, 41 di `search.rs`). La conversione è già applicata
+dentro `probe` (riga 210, `Self::score_from_tt(entry.score, ply)`)
+prima che il punteggio esca dalla funzione: chi chiama `probe` vede
+già un punteggio nella convenzione del ply locale, non quella
+memorizzata.
+
+### (b) Quali decisioni di potatura usano la valutazione statica oggi
+
+Confermato per lettura diretta (uniche tre occorrenze di
+`static_eval` oltre ai due usi nei test, righe 677/678/683/740):
+
+- **RFP** (righe 675-680): `if can_prune && new_depth <= RFP_MAX_DEPTH { let margin = RFP_MARGIN_PER_PLY * new_depth; if static_eval - margin >= beta { return static_eval - margin; } }`.
+  Costanti: `RFP_MAX_DEPTH = 8` (riga 47), `RFP_MARGIN_PER_PLY = 110`
+  (riga 50) — **confermano i valori "≤8, 110/ply" della richiesta**.
+  `static_eval` qui appare SIA nel confronto SIA nel valore ritornato.
+- **Futilità** (righe 739-740, usata al controllo riga 792):
+  `let futility_margin_value = static_eval + FUTILITY_MARGIN_PER_PLY * new_depth;`
+  poi, dentro il ciclo mosse: `if futility_applicable && is_quiet && !is_passed_push && moves_searched > 0 && futility_margin_value <= alpha { continue; }`.
+  Costanti: `FUTILITY_MAX_DEPTH = 6` (riga 53), `FUTILITY_MARGIN_PER_PLY = 130`
+  (riga 55) — **confermano "≤6, 130/ply"**. `static_eval` appare solo
+  nel calcolo del margine, mai in un valore ritornato direttamente.
+- **NMP** (riga 683): `if allow_null && can_prune && new_depth >= 3 && static_eval >= beta && has_non_pawn_material(...) { ... }`.
+  `static_eval` appare solo nella condizione d'ingresso, mai nel
+  valore ritornato (righe 697-699 ritornano `beta`, non `static_eval`).
+  Riduzione: `NULL_MOVE_BASE_REDUCTION + new_depth / 4` con
+  `NULL_MOVE_BASE_REDUCTION = 3` (riga 73) — **conferma "R=3+d/4"**.
+
+**Due correzioni rispetto alla richiesta, dichiarate qui**:
+- **IIR** (righe 646-647, `new_depth - 1` se non c'è `tt_move`, non in
+  scacco, `new_depth >= IIR_MIN_DEPTH`) **non usa `static_eval`** in
+  nessun punto — condizionata solo dall'assenza di una mossa TT e
+  dalla profondità. Non c'è nulla da escludere esplicitamente per IIR
+  nella regola di `eval_potatura`, perché IIR non la toccherebbe
+  comunque.
+- **"Razoring" e "improving" NON esistono nel codice attuale** (nessuna
+  corrispondenza di `razor` in `search.rs`; un flag "improving" è
+  menzionato SOLO in un commento (righe 668-674) come tecnica provata
+  e **scartata** — due tuning diversi, risultato neutro in SPRT, non
+  reintegrata). Non c'è quindi nulla da "non toccare" per questi due:
+  semplicemente non sono nel codice da cui partire. Segnalato perché
+  la lista della richiesta li elencava come esistenti.
+
+### (c) Uso già esistente del punteggio TT come valutazione
+
+**Nessuno**, oltre al cutoff diretto di `probe` (riga 640-642, che
+ritorna il punteggio TT come RISULTATO della chiamata, non come
+ingresso a un'euristica di potatura più a valle). Non esiste oggi
+alcun percorso in cui il punteggio TT alimenti `static_eval`, il
+margine RFP/futilità, o la condizione NMP.
+
+### Cosa NON è chiaro dal codice, dichiarato
+
+- Il commento alla riga 668-674 descrive un "improving flag" provato
+  e scartato, ma non specifica la data né il branch/commit di quella
+  prova — non verificabile da qui senza una ricerca nella storia git,
+  non fatta in questo Passo 0 (limitato alla lettura dello stato
+  attuale).
+- Non è specificato da nessun commento se il gate di profondità di
+  `probe` (riga 209, `entry.depth as i32 >= depth`) sia stato scelto
+  deliberatamente più stringente di quanto servirebbe per un uso come
+  "valutazione di rifinitura" (che tollererebbe in letteratura anche
+  voci di profondità inferiore, come richiesto esplicitamente al
+  Passo 1 sotto) — l'assenza di commento non implica un errore, solo
+  che la scelta per l'uso NUOVO proposto qui non è già discussa nel
+  codice esistente.
+
+## Stato dell'arte
+
+Cercato il 2026-11-20 (memoria da letture precedenti per questo
+progetto, non riletta oggi riga per riga — **etichetta: memoria**):
+l'uso del punteggio TT per rifinire la valutazione statica nelle
+potature a profondità ridotta (spesso chiamato "TT score as eval" o
+"transposition table cutoff reuse") è tecnica comune nei motori
+open-source (Stockfish e derivati la applicano tipicamente dentro RFP
+e nella condizione di NMP, con regole simili a "usa il punteggio TT se
+è un limite più informativo dello static eval nella direzione
+rilevante" — variante della stessa idea qui proposta). **Variante di
+tecnica nota** (riferimento: discussioni pubbliche su Talkchess e
+codice di Stockfish `search.cpp`, funzione `search<NodeType>` attorno
+alla sezione "Step 6-9" — citato a memoria, non riletto riga per riga
+oggi — **etichetta: memoria**). Non trovata una fonte pubblica che
+applichi la stessa identica condizione a TRE euristiche
+contemporaneamente (RFP, futilità, NMP) con la stessa regola di
+accettazione (limite esatto, oppure limite coerente col lato di
+static_eval) enunciata sotto: è la formalizzazione minima per QUESTO
+motore, non necessariamente descritta così altrove.
+
+## Ipotesi
+
+Quando la TT contiene un punteggio per la posizione corrente (anche
+a profondità insufficiente per un cutoff diretto, vedi Passo 0(a)),
+quel punteggio è spesso un'informazione più affidabile della
+valutazione statica NNUE per decidere RFP/futilità/NMP, perché deriva
+da una ricerca reale (anche se parziale) invece che da un singolo
+passaggio di valutazione — usarlo al posto di `static_eval` in quelle
+tre euristiche, quando disponibile e non di matto, potrebbe rendere le
+decisioni di potatura più accurate, a parità di nodi visitati per
+le altre euristiche.
+
+## Una sola variabile
+
+Nessun'altra modifica. In particolare: **non** si tocca LMR (non usa
+`static_eval`, confermato al Passo 0), **non** si tocca `improving`
+(non esiste nel codice, confermato al Passo 0), **non** si tocca
+razoring (non esiste nel codice, confermato al Passo 0), **non** si
+tocca IIR (non usa `static_eval`, confermato al Passo 0), **non** si
+tocca la valutazione memorizzata nella cronologia (nessun uso di
+`static_eval` trovato lì), **non** si cambiano i margini o le costanti
+(`RFP_MAX_DEPTH`, `RFP_MARGIN_PER_PLY`, `FUTILITY_MAX_DEPTH`,
+`FUTILITY_MARGIN_PER_PLY`, `NULL_MOVE_BASE_REDUCTION`) — solo la FONTE
+del valore usato in RFP, futilità e nella condizione di NMP.
+
+## Cambiamento esatto
+
+Definizione di `eval_potatura`, calcolata al posto di (e con lo stesso
+tipo di) `static_eval`, SOLO nei nodi dove `can_prune` è già vero
+(non-PV, non in scacco, senza mossa esclusa — il motore non ha un
+meccanismo di "mossa esclusa" distinto da `allow_null`, verificato al
+Passo 0: non c'è singular extension in questo codice, quindi questa
+condizione del Passo 1 originale è automaticamente soddisfatta):
+
+```
+eval_potatura =
+    tt_score         SE la voce TT esiste PER QUESTA posizione (qualunque
+                        profondità della voce — NON il gate di `probe`,
+                        riga 209 — vedi dichiarazione sotto),
+                     E |tt_score| < MATE_THRESHOLD (matto escluso),
+                     E (
+                          bound == Exact
+                       OPPURE (bound == Beta/limite-inferiore E tt_score > static_eval)
+                       OPPURE (bound == Alpha/limite-superiore E tt_score < static_eval)
+                        )
+    static_eval      ALTRIMENTI (nessuna voce, voce di matto, o voce
+                        presente ma non più informativa di static_eval
+                        nella direzione rilevante)
+```
+
+`eval_potatura` sostituisce `static_eval`:
+- in RFP (righe 677-678 nel codice attuale): **sia nel confronto sia
+  nel valore ritornato** (`eval_potatura - margin >= beta` /
+  `return eval_potatura - margin`) — scelta dichiarata qui: il valore
+  ritornato da RFP è la stima del punteggio della posizione, e
+  sostituire solo il confronto lasciando il vecchio valore nel return
+  introdurrebbe un'incoerenza interna (un cutoff "giustificato" da un
+  punteggio ma che ne ritorna un altro); NON pre-registrata come
+  l'unica scelta possibile — se Daniele preferisce separare le due,
+  va deciso ORA, prima del codice.
+- in futilità (riga 740, usata al controllo riga 792): solo nel
+  calcolo di `futility_margin_value` (il margine, non un valore
+  ritornato — futilità esegue `continue`, non `return`).
+- nella condizione di NMP (riga 683): solo nella condizione d'ingresso
+  (`static_eval >= beta` → `eval_potatura >= beta`); il valore
+  ritornato in caso di cutoff resta `beta` (righe 697-699), invariato.
+
+**Dichiarazione esplicita sul gate di profondità**: la sonda esistente
+a riga 640 (`tt.probe`, gated da `entry.depth >= depth`) resta
+INVARIATA e continua a produrre il suo cutoff quando applicabile — a
+quel punto la funzione esce prima di arrivare a `eval_potatura`
+(Passo 0(a)). `eval_potatura` usa invece un accesso SEPARATO e NUOVO
+alla voce TT (la funzione privata `read()` di `tt.rs`, da esporre con
+un nuovo metodo pubblico, es. `peek_score(key) -> Option<(i32, Bound, i32)>`
+che ritorna punteggio-già-normalizzato-per-ply/bound/profondità senza
+alcun gate su `depth`/`alpha`/`beta`), per raccogliere l'informazione
+anche quando la profondità della voce è insufficiente per un cutoff
+diretto — è esattamente il caso in cui RFP/futilità/NMP vengono
+raggiunte oggi (Passo 0(a)) e in cui `eval_potatura` avrebbe un
+effetto. Nessuna modifica al comportamento di `probe`/`store` stessi.
+
+## Tipo: funzionale (SPRT)
+
+A differenza dell'esperimento 07 (Fase A non funzionale per
+costruzione), QUESTO cambiamento altera il valore usato in tre
+decisioni di potatura reali: cambia quali nodi vengono tagliati, quali
+mosse vengono scartate per futilità, e quando scatta il null move —
+quindi cambia i nodi visitati PER COSTRUZIONE (dichiarato qui prima di
+qualunque dato: il gate di identità dei nodi NON si applica al
+cambiamento (ii), solo al cambiamento (i), la rifattorizzazione pura).
+
+## Metrica offline e soglia
+
+Non applicabile nel senso della Fase A dell'esperimento 07 (qui non si
+misura un'esposizione preliminare: il cambiamento è direttamente
+testato con un SPRT, essendo già una tecnica nota in letteratura e non
+richiedendo una fase di esposizione separata). Il gate offline per
+QUESTO esperimento è quello dichiarato al Passo 2: identità dei nodi
+per il commit (i), matti forzati trovati e nessuna mossa illegale per
+il commit (ii).
+
+## Valore di conoscenza
+
+La tecnica (punteggio TT per rifinire RFP/futilità/NMP) è comune nella
+letteratura dei motori (vedi "Stato dell'arte"); il valore qui non è
+"è una buona idea in generale" (già noto che lo sia altrove) ma
+**locale**: se produce un guadagno misurabile in QUESTO motore, con
+QUESTA architettura di potatura (margini, profondità massime, NMP),
+a QUESTI controlli di tempo — un dato che nessuna fonte esterna può
+dare.
+
+## Regola di decisione
+
+SPRT trinomiale, stesso modello di Wald/BayesElo già usato per C1 e
+per l'esperimento 06 (riuso esatto di `exp06_llr.py`, commit
+`fd0af90`, che reimplementa `sprt.cpp` di cutechess-cli 1.5.1 bit per
+bit): `elo0 = 0`, `elo1` — **scelto da Daniele PRIMA di qualunque
+dato, fra 3/4/5 Elo, usando la tabella sotto** —, `alpha = beta = 0,05`.
+**AcceptH1** = procedere a integrare il cambiamento (ii) come
+candidato per `main`, soggetto comunque al via esplicito di Daniele.
+**AcceptH0** = il cambiamento non entra: NON significa che peggiora
+(vedi "Cosa abbiamo imparato" in ogni Esito precedente di questo
+progetto), solo che l'effetto misurato non raggiunge la soglia scelta.
+**Tetto di partite**: da fissare insieme a `elo1`, stesso criterio già
+usato (~1,2x la stima del caso peggiore, vedi tabella).
+
+### Tabella E[N] e durata, trinomiale e pentanomiale-a-coppie
+
+Modello di Wald (normale) sul trinomiale, stesso schema di C1/06:
+`s(elo) = 1/(1+10^(-elo/400))`, `Var = (1-d)/4` con **d=0,465**
+(tasso di pareggi misurato nell'esperimento 06, stesso libro
+`UHO_4060_v4.epd`, stesso regime Threads=1/Hash=64 — valore più
+affidabile disponibile per questo progetto, **assunto identico anche
+a 5+0,05**, non rimisurato a quel controllo: dichiarato come limite
+sotto), `a = ln(19) ≈ 2,9444`, `E[N]_caso_peggiore = 1,8*a*Var/(s1-s0)^2`
+(stessa formula di Wald usata in `docs/experiments/02-lmr-history-c1.md`,
+verificata qui riproducendo il suo risultato pubblicato, 16.250
+partite a elo1=5/d=0,365, entro l'arrotondamento).
+
+**Durata di una partita**:
+- **10+0,1**: 32,14s (media), 32,0s (mediana), dev.std 8,5s, min 8s/max
+  67s — dato REALE già raccolto per l'esperimento 06 (PGN della
+  verifica di stabilità dell'esperimento 05, 300 partite, stesso tc,
+  Threads=1/Hash=64, NON rimisurato oggi).
+- **5+0,05**: **13,6s** (stimato oggi, PC locale x86-64, lotto UNICO
+  di 20 partite, concurrency=2, stesso libro/stesso binario di
+  riferimento su entrambi i lati, nessuna ripetizione del lotto —
+  **incertezza dichiarata**: nessuna deviazione standard per-partita
+  disponibile da questa misura (solo il tempo totale del lotto), stima
+  quindi grezza; verifica di coerenza: 13,6s è circa il 42% di 32,14s,
+  vicino alla proporzione nominale del controllo (5+0,05 è
+  grossomodo la metà di 10+0,1 sia nella base che nell'incremento) —
+  la differenza dal 50% esatto è plausibile per un costo fisso per
+  partita (handshake UCI, libro) che pesa di più su partite più
+  brevi, non verificato oltre questa osservazione).
+
+**Riduzione pentanomiale-a-coppie**: fattore 0,724 (rapporto
+varianza osservata/indipendente, dati REALI dell'esperimento 06, Passo
+3 del protocollo 07 — NON una nuova stima, riuso diretto).
+
+| elo1 | E[N] trinomiale | E[N] pentanomiale (×0,724) | ore 10+0,1, conc=2, trinom. | ore 10+0,1, conc=2, pentanom. | ore 5+0,05, conc=2, trinom. | ore 5+0,05, conc=2, pentanom. |
+|---|---|---|---|---|---|---|
+| **3** | ≈38.030 | ≈27.540 | ≈169,8h (7,1 gg) | ≈122,9h (5,1 gg) | ≈71,8h (3,0 gg) | ≈52,0h (2,2 gg) |
+| **4** | ≈21.390 | ≈15.490 | ≈95,5h (4,0 gg) | ≈69,1h (2,9 gg) | ≈40,4h (1,7 gg) | ≈29,3h (1,2 gg) |
+| **5** | ≈13.690 | ≈9.910 | ≈61,1h (2,5 gg) | ≈44,3h (1,8 gg) | ≈25,9h (1,1 gg) | ≈18,7h (0,8 gg) |
+
+Tutti i numeri sono il caso peggiore (effetto vero esattamente a
+elo0 o a elo1, per simmetria alpha=beta) — un effetto vero vicino al
+punto medio (1,5/2/2,5 Elo rispettivamente) rende l'SPRT
+intrinsecamente lento, come già documentato per C1 e per
+l'esperimento 06: su qualunque tetto finito un effetto vero in quella
+zona probabilmente non si risolve, esito INCONCLUSIVO, non un
+ACCEPT/REJECT netto.
+
+**Non scelgo io fra queste alternative**: Daniele decide `elo1` e il
+controllo (10+0,1 o 5+0,05), PRIMA di qualunque dato, in base a questa
+tabella.
+
+**Se il tetto viene raggiunto senza che l'LLR tocchi un confine**:
+esito **SOSPESO** (non AcceptH0, non AcceptH1) — il cambiamento non
+entra per ORA (stessa prudenza, non equivale a un giudizio negativo né
+positivo), e andrebbe deciso con Daniele se estendere il tetto o
+fermarsi. **AcceptH0 ≠ il cambiamento peggiora**: significa solo che
+l'effetto misurato non raggiunge la soglia scelta, come in ogni esito
+precedente di questo progetto.
+
+## Zona grigia
+
+Non applicabile in senso Fase-A-con-soglie-di-esposizione (non c'è una
+Fase A qui, vedi "Tipo" sopra) — l'unica zona "grigia" è l'esito
+SOSPESO al tetto (vedi sopra), già descritto.
+
+## Condizione di stop
+
+- Per il commit (i) (rifattorizzazione, `eval_potatura` definita
+  uguale a `static_eval`): qualunque differenza nei nodi del gate di
+  identità (bench depth 18 o 100 posizioni depth 14) significa che la
+  rifattorizzazione NON è davvero neutra — fermarsi e riportare.
+- Per il commit (ii) (cambiamento reale): qualunque mossa illegale nel
+  gate di matti forzati, o un mancato ritrovamento del matto entro la
+  stessa lunghezza del riferimento (vedi Passo 2) — fermarsi e
+  riportare, prima di qualunque SPRT.
+- Nessun SPRT viene eseguito in questa preparazione (vedi istruzioni
+  di Daniele) — questa sezione si applica alle fasi successive, se
+  autorizzate.
+
+## Effetto atteso e numero di partite previsto
+
+Vedi tabella sopra ("Regola di decisione"). Nessun numero scelto qui:
+in attesa della decisione di Daniele su `elo1` e sul controllo di
+tempo.
+
+## Limiti SPRT
+
+Non eseguito in questa preparazione. Se autorizzato in una fase
+successiva: `elo0=0`, `elo1` e tetto da fissare con Daniele prima di
+qualunque dato (vedi tabella), `alpha=beta=0,05`.
+
+## Controllo del tempo
+
+**10+0,1 o 5+0,05** — scelta di Daniele (vedi tabella sopra), IDENTICO
+per entrambi i lati. Misura a tempo vero (obbligatorio per un SPRT
+funzionale).
+
+## Thread
+
+Threads=1 (convenzione di progetto). **Nessun giudizio su Threads=2
+del bot**: il regime testato non misura l'effetto sotto Lazy SMP.
+
+## Hash dei binari
+
+Da registrare al Passo 2: x86-64 locali per riferimento e modificato
+PRIMA di qualunque dato; aarch64 sul server SOLO dopo il via esplicito
+di Daniele (build separata, bot invariato).
+
+## Book e suo sha256
+
+`UHO_4060_v4.epd`, sha256
+`3f499996ff0b674a04f85f2634811d102dd53b5115841e8f11d18e1f550ba2ca`.
+
+## Macchina e carico
+
+Gate offline: PC locale (x86-64). Eventuale SPRT (non autorizzato
+ora): Oracle aarch64, carico registrato come già fatto per 06,
+concurrency=2 (stesso valore già usato per C1/06, 4 vCPU disponibili).
+
+## Seed e versioni degli script
+
+Script riusati senza modifiche salvo binari/parametri:
+`exp06_llr.py` (`fd0af90`), `exp06_driver.py` (`fd0af90`) — citati per
+nome e commit, nessuna copia duplicata in questo branch finché non
+serve eseguire davvero (non autorizzato ora).
+
+## Dati e licenze
+
+Non applicabile: nessun dato esterno nuovo. Riuso dichiarato dei dati
+già esistenti dell'esperimento 06 (tasso di pareggi 0,465, durata
+10+0,1, rapporto di varianza pentanomiale 0,724) e della formula di
+Wald già verificata in C1.
+
+## Numero di test previsti sullo stesso tema
+
+Uno (questo esperimento). Nessuna correzione per test multipli
+applicata (coerente con `docs/METHOD.md` §7).
+
+## Hash del commit del protocollo
+
+Da registrare al momento del commit di questo stesso file (Passo 0+1,
+prima di qualunque codice).
+
+---
+
+## Esito
+
+(da completare dopo il Passo 2 e un'eventuale fase successiva, SOLO
+con il via esplicito di Daniele per qualunque SPRT)
