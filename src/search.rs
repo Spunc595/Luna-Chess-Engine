@@ -270,6 +270,20 @@ pub struct SearchInfo {
     /// flag so callers that don't need external stop (tests, the tuner)
     /// are unaffected.
     pub stop_signal: Arc<AtomicBool>,
+    /// Esperimento 07, Fase A (docs/experiments/07-iterazione-interrotta.md):
+    /// quando true, stampa righe "info string exp07 ..." di sola misura ogni
+    /// volta che un'iterazione viene scartata per interruzione. Default
+    /// false: nessuna riga stampata, nessun comportamento di ricerca
+    /// cambiato in nessun caso (i due campi sotto sono letti/scritti anche
+    /// a `false`, ma non influenzano mai alpha/beta/pv_line/best_move).
+    pub exp07_instrument: bool,
+    /// Vero se, nell'iterazione di profondita' CORRENTE, una mossa radice
+    /// dopo la prima ha completato la sua ricerca a finestra piena con un
+    /// punteggio sopra `alpha` (il segnale che la regola di accettazione
+    /// proposta avrebbe cambiato la mossa) -- azzerato ad ogni nuovo
+    /// tentativo di aspirazione. Significativo solo quando
+    /// `exp07_instrument` e' vero.
+    pub exp07_candidate_this_iter: bool,
 }
 
 /// The soft limit is always 60% of the allocation, with no exception for
@@ -316,6 +330,8 @@ impl SearchInfo {
             counter_moves: [[Mossa::null(); 64]; 6],
             max_nodes: None,
             stop_signal: Arc::new(AtomicBool::new(false)),
+            exp07_instrument: false,
+            exp07_candidate_this_iter: false,
         }
     }
 
@@ -501,6 +517,10 @@ pub fn iterative_deepening(
         }
 
         loop {
+            // Esperimento 07, Fase A: azzerato ad ogni tentativo (anche un
+            // retry di aspirazione rifa' l'intera lista di mosse radice da
+            // capo). Sola misura, non legge mai il proprio vecchio valore.
+            info.exp07_candidate_this_iter = false;
             score = negamax(board, depth, 0, alpha, beta, info, tt, sh, z, nnue, params, true, &mut pv_line, Mossa::null());
 
             if info.stopped { break; }
@@ -524,7 +544,32 @@ pub fn iterative_deepening(
             }
         }
 
-        if info.stopped && depth > start_depth.max(1) { break; }
+        if info.stopped && depth > start_depth.max(1) {
+            // Esperimento 07, Fase A: riga di sola misura, stampata SOLO
+            // quando l'instrumentazione e' attiva (default: mai). Non
+            // cambia quale iterazione viene scartata: il `break` sotto e'
+            // identico, con o senza questa riga.
+            if info.exp07_instrument {
+                let elapsed = info.start_time.elapsed().as_millis();
+                let line = format!(
+                    "info string exp07 discarded depth={} elapsed={} hard_limit={} candidate={}",
+                    depth, elapsed, info.hard_limit, info.exp07_candidate_this_iter as u8
+                );
+                println!("{}", line);
+                // Scritto anche su file (append) nella cartella di lavoro
+                // del processo: non ci si affida al logging di debug di
+                // cutechess-cli (sintassi incoerente fra le versioni usate
+                // in questo progetto). Solo quando l'instrumentazione e'
+                // attiva -- evento raro (un'iterazione scartata per
+                // partita, non per nodo), nessun effetto su nodi/tempo
+                // misurabile dai gate.
+                use std::io::Write as _;
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("exp07_log.txt") {
+                    let _ = writeln!(f, "{}", line);
+                }
+            }
+            break;
+        }
 
         if pv_line.len > 0 {
             best_move = pv_line.moves[0];
@@ -815,9 +860,16 @@ fn negamax(
                 captures_tried_count += 1;
             }
             let mut val;
+            // Esperimento 07, Fase A (misura di sola osservazione, vedi
+            // sotto): vero solo quando `val` sotto viene da una ricerca a
+            // FINESTRA PIENA completata per questa mossa (la prima e'
+            // sempre a finestra piena; le successive solo se il PVS arriva
+            // al terzo stadio, riga ~861).
+            let full_window_searched;
 
             if moves_searched == 1 {
                 val = -negamax(board, new_depth - 1 + passed_push_extension, ply + 1, -beta, -alpha, info, tt, sh, z, nnue, params, true, &mut child_pv, m);
+                full_window_searched = true;
             } else {
                 // --- LATE MOVE REDUCTIONS ---
                 // We reduce the depth for quiet, late moves in the ordered
@@ -842,7 +894,8 @@ fn negamax(
                     val = -negamax(board, new_depth - 1 + passed_push_extension, ply + 1, -alpha - 1, -alpha, info, tt, sh, z, nnue, params, true, &mut child_pv, m);
                 }
 
-                if val > alpha && val < beta {
+                full_window_searched = val > alpha && val < beta;
+                if full_window_searched {
                     val = -negamax(board, new_depth - 1 + passed_push_extension, ply + 1, -beta, -alpha, info, tt, sh, z, nnue, params, true, &mut child_pv, m);
                 }
             }
@@ -850,6 +903,15 @@ fn negamax(
             board.annulla_mossa(&m, z, nnue);
 
             if info.stopped { return 0; }
+
+            // Esperimento 07, Fase A: SOLA MISURA, nessun effetto su
+            // alpha/beta/pv_line/best_move in nessun caso (anche con
+            // `exp07_instrument` attivo, questo blocco non scrive altro che
+            // il proprio contatore di osservazione). Vedi
+            // docs/experiments/07-iterazione-interrotta.md, metrica (c).
+            if info.exp07_instrument && ply == 0 && moves_searched > 1 && full_window_searched && val > alpha {
+                info.exp07_candidate_this_iter = true;
+            }
 
             if val > best_val {
                 best_val = val;

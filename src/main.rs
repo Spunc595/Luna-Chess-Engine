@@ -173,6 +173,10 @@ fn main() {
     // 50ms that was previously hardcoded -- unchanged behavior for any caller that never
     // sets this option.
     let mut move_overhead: u128 = DEFAULT_MOVE_OVERHEAD;
+    // "setoption name Exp07Instrument value true" (Esperimento 07, Fase A,
+    // docs/experiments/07-iterazione-interrotta.md): sola misura, di
+    // default false -- unchanged behavior for every existing caller.
+    let mut exp07_instrument: bool = false;
     let mut s = Scacchiera::new_iniziale(z);
     s.refresh_nnue((*nnue).as_ref());
 
@@ -215,6 +219,10 @@ fn main() {
                 // data — so this needs an explicit, provable switch rather
                 // than an implicit fallback.
                 println!("option name UseNNUE type check default true");
+                // Esperimento 07, Fase A (docs/experiments/07-iterazione-interrotta.md):
+                // sola misura, disattivata di default. Nessun caller esistente che non
+                // la imposta esplicitamente vede alcun cambiamento di comportamento.
+                println!("option name Exp07Instrument type check default false");
                 println!("uciok");
             }
             "isready" => println!("readyok"),
@@ -289,6 +297,8 @@ fn main() {
                     // evaluation source: the accumulator otherwise still
                     // reflects whatever was loaded at startup.
                     s.refresh_nnue(if use_nnue { (*nnue).as_ref() } else { None });
+                } else if parts.len() >= 5 && parts[2] == "Exp07Instrument" {
+                    exp07_instrument = parts[4] == "true";
                 }
             }
             "position" => {
@@ -539,12 +549,14 @@ fn main() {
                     let params_arc = Arc::clone(&params);
                     let stop_flag_thread = Arc::clone(&stop_flag);
                     let threads = num_threads;
+                    let exp07_instrument_flag = exp07_instrument;
 
                     let handle = thread::spawn(move || {
                         let best_m = if threads <= 1 {
                             let mut info = SearchInfo::new(movetime, depth as i32);
                             info.max_nodes = nodes_token;
                             info.stop_signal = stop_flag_thread;
+                            info.exp07_instrument = exp07_instrument_flag;
                             let (best_m, _score, _depth) = iterative_deepening(&mut board_clone, &mut info, &tt_arc, &sh_arc, z, (*nnue_arc).as_ref(), &params_arc, 1, true);
                             best_m
                         } else {
@@ -579,6 +591,7 @@ fn main() {
                                             info.stop_signal = stop_ref;
                                             info.counters = Some(Arc::clone(counters_ref));
                                             info.thread_id = thread_id;
+                                            info.exp07_instrument = exp07_instrument_flag;
                                             // Diversity (round 1, kept simple):
                                             // secondary threads skip the depth-1
                                             // iteration, cheap and largely

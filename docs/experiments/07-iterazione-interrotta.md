@@ -323,18 +323,135 @@ test indipendente — nessuna correzione per test multipli applicata
 
 ## Hash del commit del protocollo
 
-Da riempire dopo il commit di questo file, prima di qualunque dato.
+`74aea1653d4544c190ef0432f4a42a74240fc6bb` (commit del solo
+protocollo, Passo 0+1, prima di qualunque codice/dato).
 
 ---
 
-## Esito
+## Passo 2 — gate offline (2026-11-20)
 
-(Da compilare dopo la Fase A, in un commit successivo.)
+Contatori aggiunti (`exp07_instrument`, `exp07_candidate_this_iter` in
+`SearchInfo`; opzione UCI `Exp07Instrument`, default `false`), dietro
+flag, nessuna riga di logica di ricerca toccata. Gate su PC locale
+(NON Oracle):
+- `cargo test --release --workspace`: verde.
+- Bench nodi depth 18/Threads 1: **590.820 / 980.165**, identici
+  (confermato due volte, prima e dopo l'aggiunta del logging su file).
+- 100 posizioni depth 14: **0 mismatch** (confermato due volte).
+- sha256 del binario strumentato (flag attivabile via UCI, nessun
+  comportamento diverso quando disattivato): `8fa1f523bc6355def59f54c39260e7db30debcc4676d6b2b4538e32e53430db5`.
+
+## Passo 2 — misura Fase A (2026-11-20, PC locale, NON Oracle)
+
+120 partite instrumented-vs-instrumented (stesso binario sopra, due
+copie), tc=10+0,1, `UHO_4060_v4.epd`, concurrency=2, Threads=1,
+Hash=64. Load CPU prima dell'avvio: 54%. Nessun errore reale nel log
+di `cutechess-cli` (le 4 "loses on time" sono esiti normali di
+partita, non un'anomalia per questo protocollo). Logging:
+`cutechess-cli` locale (v1.4.0, Windows) ha un flag `-debug` che non
+si comporta come documentato (richiede sempre un valore, rifiuta
+`on`/vuoto) — bypassato facendo scrivere al motore stesso un file
+`exp07_log.txt` (append) nella propria cartella di lavoro, oltre alla
+riga su stdout già prevista; stesso evento, stesso contenuto, nessun
+effetto aggiuntivo sui gate (riverificati dopo l'aggiunta).
+
+**Problema trovato, segnalato, non nascosto**: i file `exp07_log.txt`
+non portano un identificativo di partita. Con `concurrency=2`, due
+processi motore per lato scrivono nello stesso file nel corso di
+TUTTE le 60 partite della propria "corsia" — le righe sono quindi
+aggregabili nel totale ma **non attribuibili a una singola partita**.
+Il bootstrap PER PARTITA richiesto dal protocollo (cluster=partita,
+seme 20261201) **non è calcolabile da questi dati**. Riportati qui
+solo i totali aggregati, in attesa della decisione di Daniele
+(ripetere la misura con un identificativo di partita per riga, o
+accettare l'aggregato).
+
+**Dati aggregati, 120 partite, 14.493 mosse totali**:
+
+| metrica | valore |
+|---|---|
+| (a) mosse giocate | 14.493 |
+| (b) iterazioni scartate per interruzione | 5.353 (36,9% delle mosse) |
+| (c) di queste, con candidato (mossa radice dopo la prima, finestra piena completata, punteggio sopra alpha) | 78 |
+| **esposizione = (c)/(a)** | **78 / 14.493 = 0,538%** |
+| (d) tempo medio "rimasto non usato" alla scoperta dell'interruzione | **-1,68 ms** (leggero superamento, non tempo lasciato sul tavolo — coerente con la granularità per-nodo di `check_time()`) |
+
+**0,538% è appena sopra la soglia inferiore (0,5%) — zona grigia**,
+esattamente dove l'ampiezza dell'IC per partita (non disponibile da
+questa corsa) conterebbe di più per decidere se è sopra o sotto la
+soglia superiore di proseguimento.
+
+## Passo 3 — stima dai dati del 06 (nessun calcolo nuovo, nessuna partita; archivio sha256 `fda2c3d986ca8be860336733cf301c44ccc7232fc5c341242817a8d8551f5e9a`)
+
+Dalle 6.500 partite dell'esperimento 06 (3.250 coppie di aperture,
+colori invertiti):
+- Varianza trinomiale per singola partita: **0,1336**.
+- Varianza osservata della somma di coppia: **0,1934** (se le due
+  partite fossero indipendenti sarebbe 2×0,1336 = 0,2672).
+- **Rapporto osservato/indipendente: 0,724** — le due partite della
+  stessa coppia sono correlate negativamente (in parte) quanto basta a
+  dare una varianza EFFETTIVA per partita di 0,0967 invece di 0,1336.
+- **Un SPRT pentanomiale (a coppie) richiederebbe circa il 72,4% delle
+  partite di un trinomiale indipendente per la stessa potenza — una
+  riduzione del ~27,6%** (stesso rapporto, lineare nella varianza
+  nella formula di Wald).
+
+**Come verificherei un LLR pentanomiale su dati sintetici (descritto,
+non implementato)**: generare coppie sintetiche (non singole partite)
+con un modello a 5 esiti per coppia (LL, LD/DL, DD/LW/WL, DW/WD, WW —
+il pentanomiale standard), con una correlazione intra-coppia
+impostata a mano (parametro libero, es. 0, 0,1, 0,3) fra le due
+partite della stessa apertura; calcolare l'LLR pentanomiale (stessa
+regolarizzazione di Jeffreys, ma sui 5 esiti di coppia invece dei 3
+di partita) a vari effetti vero (elo0, elo1, e punti intermedi);
+confrontare il numero medio di coppie necessarie per una decisione
+con la formula di Wald trinomiale applicata alle stesse coppie trattate
+come partite indipendenti (il confronto attuale) E con una simulazione
+Monte Carlo diretta (migliaia di run sintetici, non solo la formula
+analitica) per verificare che la formula di Wald resti una buona
+approssimazione anche con la correlazione intra-coppia misurata sopra
+(0,724) — la formula di Wald assume varianza nota e partite
+indipendenti; applicarla al punteggio di COPPIA (già corretto per la
+correlazione) è un'approssimazione, non il calcolo esatto del
+pentanomiale di `cutechess-cli`/`fastchess`, che userebbe una propria
+regolarizzazione a 5 categorie.
+
+## Esito
 
 ### Cosa è stato provato
 
+Passo 0 (lettura del codice) e Passo 1 (protocollo) completati prima
+di qualunque dato. Passo 2: instrumentazione non-funzionale
+implementata e verificata (gate di nodi identici, due volte), misura
+di 120 partite locali completata. Passo 3: stima analitica dai dati
+già esistenti dell'esperimento 06, nessun calcolo nuovo eseguito su
+dati non già pronti.
+
 ### Risultati misurati
+
+Esposizione aggregata 0,538% (78/14.493) — **non disponibile come IC
+per partita** per il problema di attribuzione del log segnalato sopra.
+Riduzione di varianza pentanomiale-a-coppie vs trinomiale indipendente:
+27,6%, dai dati reali dell'esperimento 06.
 
 ### Esito (positivo / negativo / non concludente) e perché, se noto
 
+**NON CONCLUDENTE per la Fase A**: il punto stimato (0,538%) cade in
+zona grigia, e l'IC per partita richiesto dalla regola di decisione
+non è calcolabile dai dati raccolti per un problema di progettazione
+del logging (segnalato, non nascosto). In attesa della decisione di
+Daniele su come procedere (ripetere la misura con un identificativo
+di partita per riga, o decidere sulla sola stima aggregata).
+
 ### Cosa abbiamo imparato (anche se negativo)
+
+Anche senza un IC per partita: il 36,9% delle mosse a questo controllo
+ha almeno un'iterazione interrotta (informazione di per sé, anche
+senza legame con la regola di accettazione proposta), e il tempo
+"rimasto non usato" alla scoperta dell'interruzione è negativo in
+media (leggero superamento, non margine sprecato) — coerente con la
+granularità per-nodo del controllo del tempo già documentata nel
+codice. La riduzione del 27,6% di varianza pentanomiale-a-coppie è un
+dato riutilizzabile per dimensionare qualunque futuro SPRT di questo
+progetto che usi `UHO_4060_v4.epd` con `-repeat`, indipendentemente
+dall'esperimento 07 stesso.
