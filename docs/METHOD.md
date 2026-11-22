@@ -690,6 +690,55 @@ fin dal disegno dello strumento, non aggiunto dopo aver visto che serve
 — a differenza di un bug nella logica di ricerca, un buco nel formato
 del log non si può correggere retroattivamente sui dati già raccolti.
 
+### 10.18 Un cambio grande nel conteggio dei nodi a profondità fissa è un avviso, non una prova di difetto (esperimento 08)
+Nell'esperimento 08 il gate dei matti forzati (60 posizioni) ha
+fallito 11/60 dopo il commit (ii) (`eval_potatura` da TT). La prima
+reazione sarebbe stata di trattarlo come un difetto di
+implementazione. La diagnosi (ablazione, traccia individuale, e poi
+il secondo giro con McNemar appaiato e perturbazioni innocue di
+controllo) ha invece mostrato che il gate stesso era fragile (le 60
+posizioni sono selezionate per convergenza ESATTA del riferimento a
+quella profondità, quindi qualunque cambiamento reale del
+comportamento di ricerca — anche uno che non peggiora nulla — sposta
+alcuni fallimenti sopra zero). La lezione: un cambio grande nel
+conteggio dei nodi a profondità fissa dice che il comportamento di
+ricerca È cambiato, non DI QUANTO o in che direzione — va trattato
+come segnale che richiede diagnosi (ablazione, McNemar appaiato,
+traccia individuale), non come verdetto immediato di correttezza o
+difetto.
+
+### 10.19 Un gate su posizioni selezionate dalla profondità del test va sempre accompagnato da un tasso base di falsi allarmi (esperimento 08)
+Lo stesso gate di 10.18, applicato a due perturbazioni INNOCUE del
+riferimento (margine RFP 110->105 e 110->115, scelte solo per
+cambiare qualcosa senza ipotesi di miglioramento), ha fallito 5/60 e
+6/60 — paragonabile all'11/60 del cambiamento reale. Senza questo
+controllo, 11/60 è stato inizialmente letto come "la modifica rompe
+qualcosa" quando era in realtà dentro il tasso di falso allarme del
+gate stesso. La lezione è generale: qualunque gate costruito su
+posizioni dove il riferimento converge esattamente alla profondità
+del test (o a un altro parametro del test) deve essere accompagnato,
+fin dalla pre-registrazione, da una misura del suo tasso base di
+falsi allarmi su un cambiamento innocuo scelto apposta — altrimenti
+un fallimento parziale non è interpretabile.
+
+### 10.20 Si cita la versione di un artefatto riusato che è REALMENTE girata in produzione, non il primo commit che lo ha introdotto (esperimento 08)
+Preparando l'SPRT reale di 08, ho riusato `exp06_driver.py` citando
+solo il suo primo commit (`fd0af90`, come indicato da Daniele) senza
+controllare se esistessero commit successivi dello stesso file. Un
+commit successivo (`3f88fca`, "punti A-E prima del via") aggiungeva
+sia un tetto di tempo realmente applicato sia `systemctl
+disable`/`enable` del bot per la resilienza a un riavvio del server
+— entrambi assenti nella mia prima copia, e il secondo era un buco di
+sicurezza reale (un riavvio di Oracle a metà misura avrebbe fatto
+ripartire il bot da solo). Trovato e corretto PRIMA di toccare il bot
+reale, ma solo perché una domanda di chiarimento di Daniele ha
+spinto a controllare la storia completa del file. La lezione: quando
+si riusa uno script o un artefatto di un esperimento precedente, si
+cita e si verifica la versione che è REALMENTE girata in produzione
+per quell'esperimento (l'ultimo commit rilevante del file, non il
+primo), perché le due possono differire in modo rilevante per la
+sicurezza o la correttezza della misura.
+
 ---
 
 ## Riferimenti rapidi
