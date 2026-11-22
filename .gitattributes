@@ -3,3 +3,4 @@
 *.sh text eol=lf
 # Patches are applied with git apply: CRLF in a patch makes it fail on the very files it was made from.
 *.patch text eol=lf
+data/exp08_sprt_blocks/** -text

@@ -1239,3 +1239,124 @@ per 08 (campo cache `state["time_cap_start"]`, stessa logica di
 arresto/riavvio di `3f88fca`, implementazione leggermente diversa,
 già verificata a secco nel turno precedente) — nessuna modifica
 necessaria lì, solo il punto B andava portato da `3f88fca`.
+
+## Esito SPRT reale (2026-11-20 / 2026-11-21)
+
+Avviato con il via esplicito di Daniele alle 2026-11-20T15:51:58 UTC.
+`luna-bot` fermato e disabilitato correttamente prima dell'avvio
+(verificato), nessuna partita in corso al momento del fermo. Nessuna
+anomalia durante la corsa (nessun errore/mossa illegale/crash/
+disconnessione nei log di cutechess, nessuna perdita a tempo). Il
+driver ha fermato la corsa da solo alla decisione LLR e ha riavviato
+`luna-bot` con successo (confermato `active`/`enabled`, hash
+`afedf120...` invariato) alle 2026-11-21T10:36:12 UTC, circa 19h
+dopo l'avvio — ben dentro il tetto di tempo di 168h.
+
+**Decisione secondo la regola pre-registrata (elo0=0, elo1=4,
+alpha=beta=0,05)**: **AcceptH0** — LLR cumulativo -3,3671 (confine
+-2,9444 superato), 5.000 partite su 10 blocchi completi (tetto di
+26.000 mai raggiunto). La regola pre-registrata dice solo questo:
+**un guadagno >= 4 Elo non è sostenuto dai dati**. Non dimostra un
+peggioramento, e non esclude un effetto reale più piccolo della
+soglia (positivo, nullo o negativo) — vedi §10.5 di METHOD.md.
+
+**Punteggio di "nuova" vs "rif"**: +1269 =2335 -1396 su 5.000
+partite → **48,73%** (correzione di un mio errore di calcolo
+riportato a Daniele in chat: avevo scritto 47,1%, calcolato
+contando solo le vittorie sulle partite non patte invece di
+`(W + D/2)/N`; il valore corretto è `(1269 + 2335/2)/5000 = 48,73%`,
+patte 46,70%). Tutte le cifre qui sono ricalcolate dai PGN dei 10
+blocchi, non dallo stato cumulativo riportato a voce.
+
+**Tabella per blocco** (500 partite ciascuno, W/D/L di "nuova" e
+punteggio):
+
+| Blocco | W | D | L | Punteggio |
+|---|---|---|---|---|
+| 0 | 114 | 247 | 139 | 47,5% |
+| 1 | 128 | 230 | 142 | 48,6% |
+| 2 | 134 | 222 | 144 | 49,0% |
+| 3 | 129 | 237 | 134 | 49,5% |
+| 4 | 118 | 226 | 156 | 46,2% |
+| 5 | 126 | 242 | 132 | 49,4% |
+| 6 | 129 | 232 | 139 | 49,0% |
+| 7 | 130 | 240 | 130 | 50,0% |
+| 8 | 138 | 234 | 128 | 51,0% |
+| 9 | 123 | 225 | 152 | 47,1% |
+
+Il deficit è **coerente fra i blocchi**: 9 blocchi su 10 sono a
+≤50%, uno (blocco 8) leggermente sopra (51,0%); nessun blocco mostra
+un'inversione marcata o un andamento sistematico nel tempo (i primi
+e gli ultimi blocchi sono nello stesso intervallo dei centrali) —
+nessuna indicazione di non-stazionarietà (es. riscaldamento del
+sistema, saturazione del disco) durante la corsa.
+
+**Stima ESPLORATIVA a posteriori dell'Elo (NON un criterio di
+decisione — la regola pre-registrata è quella sopra)**, con la
+cautela esplicita che l'arresto su un confine SPRT tende a gonfiare
+l'effetto puntuale stimato (stesso avvertimento dato per
+l'esperimento 06, qui in direzione opposta):
+
+- Punto stimato: **-8,8 Elo**
+- IC95% trinomiale classico (approssimazione normale sulla varianza
+  per partita): **[-15,9; -1,8]**
+- IC95% bootstrap per coppie di aperture (resampling di 2.500 coppie
+  bianco/nero sulla stessa apertura, seme 20261201, B=20.000
+  replicati): **[-14,8; -2,8]**
+
+Entrambi gli intervalli escludono lo zero e sono concordi in
+direzione e ordine di grandezza con il punto stimato — ma, per la
+cautela sopra, questo NON va letto come "la modifica è sicuramente
+peggiorativa di N Elo": è una stima esplorativa post hoc su dati da
+una corsa che si è fermata esattamente perché l'effetto osservato
+era già sfavorevole.
+
+### Ipotesi di spiegazione (esplicitamente NON verificate)
+
+Nessuna delle seguenti è stata testata in questo esperimento — sono
+elencate solo come possibili piste per un esperimento FUTURO e
+SEPARATO, non come conclusione di 08:
+
+1. I margini di RFP/futility/NMP sono stati tarati (per deriva
+   storica, non per protocollo dedicato) assumendo `static_eval`
+   come input, non un valore proveniente dalla TT — `eval_potatura`
+   potrebbe cadere fuori dal regime per cui quei margini sono
+   adeguati.
+2. Nella diagnosi esplorativa del turno precedente, circa il 44,5%
+   dei nodi campionati mostrava una sostituzione TT→static_eval con
+   differenza assoluta >300 cp — una frazione grande di sostituzioni
+   "forti" che potrebbe destabilizzare le decisioni di potatura più
+   di quanto il gate dei matti forzati riesca a rilevare.
+3. Altri motori che usano un punteggio dalla TT per rifinire la
+   valutazione nel pruning tipicamente NON lo fanno con il valore di
+   `static_eval` grezzo come qui, ma con una valutazione già
+   memorizzata/filtrata diversamente nella TT — la nostra
+   implementazione potrebbe differire da quella in modo rilevante
+   non identificato.
+
+### Chiusura
+
+**Esperimento 08 chiuso come risultato NEGATIVO, archiviato.**
+Nessun codice del motore integrato in `main`. Nessuna variante
+(RFP/futility/NMP isolate, solo bound esatti, ecc.) viene proposta
+in QUESTO esperimento: sarebbe scegliere un nuovo esperimento
+guardando i dati già raccolti qui, non una conclusione di 08. Le tre
+ipotesi sopra restano aperte per chi (Daniele) decida di pre-
+registrare un esperimento 09 dedicato.
+
+### Lezioni per METHOD.md (riportate anche lì)
+
+(a) Un cambio grande nel conteggio dei nodi a profondità fissa è un
+segnale da trattare come avviso che richiede diagnosi ulteriore, non
+come prova diretta di un difetto di implementazione.
+
+(b) Un gate che usa posizioni selezionate dalla convergenza del
+riferimento esattamente alla profondità del test va sempre
+accompagnato da un controllo di perturbazione innocua (tasso base di
+falsi allarmi) — altrimenti un fallimento parziale del gate non è
+interpretabile.
+
+(c) Quando si riusa uno script/artefatto di un esperimento
+precedente, si cita la versione (hash del commit) che è REALMENTE
+girata in produzione per quell'esperimento, non il primo commit che
+lo ha introdotto — i due possono differire in modo rilevante.

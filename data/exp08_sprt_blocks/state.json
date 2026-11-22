@@ -1,0 +1,27 @@
+{
+  "finished": true,
+  "decision": "AcceptH0",
+  "block_index": 10,
+  "next_opening_start": 2501,
+  "cumulative": {
+    "wins": 1269,
+    "losses": 1396,
+    "draws": 2335
+  },
+  "games_played": 5000,
+  "time_losses_total": 0,
+  "anomaly": null,
+  "bot_stopped_at": "2026-11-20T15:51:58.572575+00:00",
+  "bot_restarted_at": "2026-11-21T10:36:12.692413+00:00",
+  "created_at": "2026-11-20T15:51:58.144055+00:00",
+  "time_cap_start": 1795189918.5725863,
+  "llr_final": {
+    "llr": -3.367082379430647,
+    "lBound": -2.9444389791664403,
+    "uBound": 2.9444389791664403,
+    "result": "AcceptH0",
+    "bayesElo": -11.288920169259452,
+    "drawElo": 176.03465177662906,
+    "scale": 0.7815883137195931
+  }
+}
