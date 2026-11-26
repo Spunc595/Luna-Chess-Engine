@@ -40,7 +40,7 @@ di sorgente. Il gate che conta in questo caso resta il conteggio nodi
 anche su questa build), non l'hash byte-a-byte. L'hash qui sopra è
 quello della build che accompagna questo documento.
 
-**aarch64** (su Oracle, `luna-server`, 84.8.254.146): compilato in una
+**aarch64** (su Oracle, `<server>`): compilato in una
 directory **separata e nuova**, `~/v421prep_build` (mai usata prima,
 non il percorso del bot in servizio, `/home/ubuntu/luna-bot/bot/engines/`),
 da un `git archive` del commit `cfb8b2e` (sha256 dell'archivio
